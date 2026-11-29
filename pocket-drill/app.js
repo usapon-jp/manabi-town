@@ -9,28 +9,49 @@
   const img = (n, cls = '', alt = '') => `<img src="img/${n}.png" class="${cls}" alt="${alt}" decoding="async">`;
 
   // ---- 保存 ----
-  const def = () => ({ lv: { sci: 0, soc: 0 }, unit: {}, stars: 0, review: [], settings: { vibe: true, sound: false, speak: false } });
-  let st = def();
-  try { const r = JSON.parse(localStorage.getItem(KEY)); if (r) st = { ...def(), ...r, lv: { ...def().lv, ...r.lv }, unit: { ...(r.unit || {}) }, settings: { ...def().settings, ...r.settings } }; } catch (e) {}
+  const def = () => ({ lv: { sci: 0, soc: 0 }, unit: {}, stars: 0, review: [], settings: { vibe: true, sound: true, bgm: false, speak: false, v: 2 } });
+  let st = def(), legacy = false;
+  try { const r = JSON.parse(localStorage.getItem(KEY)); legacy = !!r && !(r.settings && r.settings.v); if (r) st = { ...def(), ...r, lv: { ...def().lv, ...r.lv }, unit: { ...(r.unit || {}) }, settings: { ...def().settings, ...r.settings } }; } catch (e) {}
+  if (legacy) { st.settings.sound = true; st.settings.v = 2; }   // 旧版で保存された「効果音オフ」を一度だけオンに（以後は設定どおり）
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   // ---- 効果音・振動・読み上げ ----
   let actx;
-  const beep = (ok) => {
-    if (!st.settings.sound) return;
-    try {
-      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      const t = actx.currentTime;
-      (ok ? [[660, 0], [880, 0.12]] : [[220, 0], [180, 0.15]]).forEach(([f, d]) => {
-        const o = actx.createOscillator(), g = actx.createGain();
-        o.type = ok ? 'sine' : 'triangle'; o.frequency.value = f;
-        g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.18, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.18);
-        o.connect(g).connect(actx.destination); o.start(t + d); o.stop(t + d + 0.2);
-      });
-    } catch (e) {}
+  // iPhoneのマナー（消音）スイッチでも鳴らすため、最初のタップで「再生用」の音声セッションにする
+  let unlocked = false;
+  const unlock = () => {
+    if (unlocked) return; unlocked = true;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    try { const au = document.createElement('audio'); au.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='; au.loop = true; au.volume = 0.01; au.play().catch(() => {}); window.__keep = au; } catch (e) {}
+    ctx();
   };
+  document.addEventListener('pointerdown', unlock, { once: true, passive: true });
+  document.addEventListener('touchend', unlock, { once: true, passive: true });
+  const ctx = () => { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) { actx = null; } return actx; };
+  const note = (c, f, t, d, type, vol) => { const o = c.createOscillator(), g = c.createGain(); o.type = type || 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.16, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g).connect(c.destination); o.start(t); o.stop(t + d + 0.05); };
+  const SFX = {
+    ok: [[784, 0, .16], [988, .09, .16], [1319, .18, .3]],
+    ng: [[330, 0, .22], [262, .16, .34]],
+    clear: [[523, 0, .18], [659, .12, .18], [784, .24, .18], [1047, .36, .5], [784, .36, .5]],
+    tick: [[880, 0, .06]]
+  };
+  const beep = (kind) => {
+    if (!st.settings.sound) return;
+    const c = ctx(); if (!c) return;
+    const k = kind === true ? 'ok' : kind === false ? 'ng' : kind, t = c.currentTime;
+    (SFX[k] || []).forEach(([f, d, len]) => note(c, f, t + d, len, k === 'ng' ? 'triangle' : k === 'tick' ? 'sine' : 'triangle', k === 'tick' ? 0.07 : 0.17));
+  };
+  // かんたんなBGM（オルゴール風。設定でオン）
+  let bgmTimer = null, bgmStep = 0;
+  const SCALE = [523, 587, 659, 784, 880, 1047, 880, 784, 659, 587];
+  const bgmStart = () => {
+    if (bgmTimer || !st.settings.bgm) return;
+    const c = ctx(); if (!c) return;
+    bgmTimer = setInterval(() => { const cc = actx; if (!cc || document.hidden) return; const t = cc.currentTime; const f = SCALE[(bgmStep * 3 + (bgmStep >> 2)) % SCALE.length]; note(cc, f, t, 0.9, 'sine', 0.035); if (bgmStep % 4 === 0) note(cc, f / 2, t, 1.4, 'sine', 0.03); bgmStep++; }, 520);
+  };
+  const bgmStop = () => { clearInterval(bgmTimer); bgmTimer = null; };
   const buzz = (ok) => { if (st.settings.vibe && navigator.vibrate) navigator.vibrate(ok ? 120 : [120, 80, 120]); };
   const tts = 'speechSynthesis' in window;
   const stopSpeak = () => { try { tts && speechSynthesis.cancel(); } catch (e) {} };
@@ -207,7 +228,7 @@
       <div class="paper"><div class="metrics"><div><b>${r.ok} / ${n}</b><small>正解</small></div><div><b>★ ${r.starsGot}</b><small>今回の星</small></div><div><b>★ ${st.stars}</b><small>ぜんぶの星</small></div></div></div>
       <div class="note">${msg}</div>
       <div class="acts">${again}${revN ? `<button class="go y" data-review>復習 ${revN}問</button>` : ''}${toList}<button class="go y" data-go="home">表紙へ</button></div></div>`;
-    beep(r.ok >= Math.ceil(n * 0.75));
+    beep(r.ok >= Math.ceil(n * 0.75) ? 'clear' : 'ng');
   }
 
   function records() {
@@ -225,6 +246,7 @@
     dialog.innerHTML = `<h2>設定</h2>
       ${row('vibe', '振動で知らせる', navigator.vibrate ? '' : '<br><small>この端末では使えません</small>')}
       ${row('sound', '効果音')}
+      ${row('bgm', 'BGM（やさしい音楽）')}
       ${row('speak', '問題を読み上げる', tts ? '' : '<br><small>この端末では使えません</small>')}
       <p style="font-size:13px;color:var(--ink2)">声で答えるときは、問題画面の「🎤 声で答える」を押したときだけマイクを使います。</p>
       <div class="acts"><button class="go" data-close>とじる</button></div>`;
@@ -266,6 +288,8 @@
   document.addEventListener('click', (e) => {
     const t = e.target.closest('button'); if (!t) return;
     const d = t.dataset;
+    if (st.settings.bgm) bgmStart();
+    if (d.pick === undefined && !t.hasAttribute('data-set')) beep('tick');
     if (d.go) return go(d.go === 'unit' ? 'units' : d.go, d.go === 'unit' && run && run.unitId ? findUnit(run.unitId).g.key : undefined);
     if (d.nav === 'settings') return settings();
     if (d.start) return startStage(d.start);
@@ -281,8 +305,8 @@
     if (t.hasAttribute('data-close')) return dialog.close ? dialog.close() : dialog.removeAttribute('open');
     if (t.hasAttribute('data-reset') && confirm('集めた星・進度・復習をリセットします。よろしいですか？')) { const s = st.settings; st = def(); st.settings = s; save(); go('home'); }
   });
-  dialog.addEventListener('change', (e) => { const k = e.target.dataset.set; if (!k) return; st.settings[k] = e.target.checked; save(); if (!e.target.checked && k === 'speak') stopSpeak(); if (e.target.checked && k === 'sound') beep(true); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { stopSpeak(); stopListen(); } });
+  dialog.addEventListener('change', (e) => { const k = e.target.dataset.set; if (!k) return; st.settings[k] = e.target.checked; save(); if (!e.target.checked && k === 'speak') stopSpeak(); if (e.target.checked && k === 'sound') beep('ok'); if (k === 'bgm') { e.target.checked ? bgmStart() : bgmStop(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { stopSpeak(); stopListen(); bgmStop(); } else if (st.settings.bgm) bgmStart(); });
   window.addEventListener('pagehide', () => { stopSpeak(); stopListen(); });
 
   go('home');

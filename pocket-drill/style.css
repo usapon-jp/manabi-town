@@ -76,7 +76,7 @@ img{display:block;max-width:100%}
 .quit{font-size:13px;color:var(--ink2);text-decoration:underline dotted;padding:8px}
 /* せいかい／ざんねん */
 .fb{text-align:center;padding:6px 14px 0}
-.fb .rib{width:min(100%,380px);margin:0 auto}
+.fb .rib{display:block;width:min(100%,380px);margin:0 auto}
 .fb .ch-img{margin:-6px auto 6px;position:relative;width:170px}
 .fb .ch-img.lie{width:210px}
 .fb .ch-img img{width:100%}
@@ -106,7 +106,7 @@ input{width:24px;height:24px;accent-color:#c98a4a}
 .guide{padding:22px 22px 30px}.guide h2{font-size:18px;margin:18px 0 2px;font-weight:900}.guide p{margin:2px 0}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.fb .ch-img .p{display:none}}
 
-.fb .rib{-webkit-mask-image:radial-gradient(ellipse 62% 70% at 50% 50%,#000 70%,transparent 100%);mask-image:radial-gradient(ellipse 62% 70% at 50% 50%,#000 70%,transparent 100%)}
+.fb .rib{display:block;-webkit-mask-image:radial-gradient(ellipse 62% 70% at 50% 50%,#000 70%,transparent 100%);mask-image:radial-gradient(ellipse 62% 70% at 50% 50%,#000 70%,transparent 100%)}
 .pill .ic img,.row .ic img,.unit .ic img{mix-blend-mode:multiply}
 .bubble h2.long{font-size:20px;line-height:1.6}.bubble h2.mid{font-size:22px}
 .scene{margin:6px 16px 8px;height:92px}
