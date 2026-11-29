@@ -117,6 +117,16 @@
     ['edo', '1853年、軍艦（黒船）を率いて浦賀に現れ、日本に開国をせまったアメリカの使節はだれですか。', 'ペリー', [], ['ハリス', 'ザビエル'], '翌年、日本は日米和親条約を結んで鎖国を終えました。', 1],
     ['edo', '幕末に薩摩藩と長州藩が手を結ぶ（薩長同盟）仲立ちをし、大政奉還の実現に力を尽くした土佐藩出身の人物はだれですか。', '坂本龍馬', [], ['西郷隆盛', '吉田松陰'], '新しい日本の国づくりを目指して活躍しました。'],
 
+    ['edo', '江戸時代、「天下の台所」とよばれ、全国から米や特産物が集まった商業の中心地はどこですか。', '大坂', ['大阪'], ['江戸', '京都'], '全国の物資が集まり、商人がさかんに取引しました。'],
+    ['edo', '江戸時代、町や村につくられ、庶民の子どもが読み・書き・そろばんを学んだ場所を何といいますか。', '寺子屋', [], ['藩校', '大学寮'], '武士の子は藩校、庶民の子は寺子屋で学びました。'],
+    ['edo', '江戸時代に町人の間で人気を集めた、役者が歌や踊り、せりふで演じる演劇を何といいますか。', '歌舞伎', [], ['能', '狂言'], '江戸・大坂・京都に芝居小屋が建ち、にぎわいました。'],
+    ['edo', '江戸と京都を海ぞいに結び、宿場が53か所あった、江戸時代の五街道の一つを何といいますか。', '東海道', [], ['中山道', '奥州街道'], '「東海道五十三次」として浮世絵にも描かれました。'],
+    ['edo', '江戸時代、日本海側の港から瀬戸内海を通って大坂へ、米や昆布などの産物を運んだ船を何といいますか。', '北前船', [], ['菱垣廻船', '朱印船'], '各地の産物を運んで、港町を栄えさせました。'],
+    ['edo', '江戸時代に発明された、稲穂からもみをこき落とす、くしのような歯のついた農具を何といいますか。', '千歯こき', ['千歯扱き'], ['備中ぐわ', '唐箕'], '作業が早くなり、農業の生産力が上がりました。'],
+    ['edo', '「東海道五十三次」などの風景画で知られる、江戸時代後期の浮世絵師はだれですか。', '歌川広重', [], ['葛飾北斎', '狩野永徳'], '風景画の浮世絵は、旅への関心が高まった人々に人気でした。'],
+    ['edo', '「富嶽三十六景」の「神奈川沖浪裏」などを描いた、江戸時代後期の浮世絵師はだれですか。', '葛飾北斎', [], ['歌川広重', '雪舟'], '大胆な構図は、ヨーロッパの画家にも影響をあたえました。'],
+    ['edo', '1858年、アメリカの総領事ハリスとの間で結ばれ、日本に関税自主権がないなど不平等な内容だった条約を何といいますか。', '日米修好通商条約', [], ['日米和親条約', '日英同盟'], '領事裁判権を認め、関税自主権がない不平等な条約でした。'],
+
     ['meiji', '1868年に新しい政府が出した、政治の基本方針を示した5か条の誓いを何といいますか。', '五箇条の御誓文', [], ['大日本帝国憲法', '十七条の憲法'], '「広く会議を興し万機公論に決すべし」と示されました。'],
     ['meiji', '明治政府が欧米諸国に追いつくため、新しい産業や鉄道、工場を育てた政策を何といいますか。', '殖産興業', [], ['文明開化', '学制'], '群馬県に官営の富岡製糸場が作られました。', 1],
     ['meiji', '欧米諸国を視察したあと、内務卿として殖産興業を進めた明治政府の中心人物はだれですか。', '大久保利通', [], ['西郷隆盛', '福沢諭吉'], '西郷隆盛・木戸孝允とともに「維新の三傑」とよばれます。', 1],
@@ -161,6 +171,38 @@
     ['heisei', '日本の政治で、法律や予算を議決する国の唯一の立法機関を何といいますか。', '国会', [], ['内閣', '裁判所'], '衆議院と参議院の二院制をとっています。'],
     ['heisei', '地震や台風などの自然災害にそなえ、自分の命は自分で守る「自助」と、地域で助け合う何の働きが大切とされていますか。', '共助', [], ['公助', '協力'], '国や自治体による「公助」とあわせて3つの助けが重要です。']
   ];
+
+  // 単元（時代のまとまり）。ids は問題ID。1セットは単元の問題から最大6問。
+  const U = (era, nums) => nums.map((n) => `his-${era}-${n}`);
+  const R = (era, a, b) => { const r = []; for (let i = a; i <= b; i++) r.push(i); return U(era, r); };
+  window.PD_GROUPS = [
+    { key: 'kodai', name: '古代', color: '#e3ebc6', icon: 'r1', units: [
+      { id: 'jomon', name: '縄文のくらし', ids: R('jomon', 1, 10), scene: 'jomon' }, { id: 'yayoi', name: '弥生のくらし', ids: R('yayoi', 1, 10), scene: 'yayoi' },
+      { id: 'kofun', name: '古墳のころ', ids: R('kofun', 1, 10), scene: 'kofun' }, { id: 'asuka', name: '飛鳥のころ', ids: R('asuka', 1, 11), scene: 'asuka' }] },
+    { key: 'nara', name: '奈良時代', color: '#fbe9b8', icon: 'r2', units: [
+      { id: 'nara1', name: '平城京と大仏', ids: R('nara', 1, 6), scene: 'nara' }, { id: 'nara2', name: 'くらしと書物', ids: R('nara', 7, 10), scene: 'nara' }] },
+    { key: 'heian', name: '平安時代', color: '#fbd9d4', icon: 'r3', units: [
+      { id: 'heian1', name: '貴族の政治', ids: R('heian', 1, 4), scene: 'heian' }, { id: 'heian2', name: '国風文化', ids: R('heian', 5, 7), scene: 'heian' }, { id: 'heian3', name: '武士のおこり', ids: R('heian', 8, 10), scene: 'heian' }] },
+    { key: 'kamakura', name: '鎌倉時代', color: '#fbe3b0', icon: 'r4', units: [
+      { id: 'kama1', name: '鎌倉幕府', ids: R('kamakura', 1, 5), scene: 'kamakura' }, { id: 'kama2', name: '元寇と新しい仏教', ids: R('kamakura', 6, 10), scene: 'kamakura' }] },
+    { key: 'muromachi', name: '室町・安土桃山時代', color: '#d3e2ea', icon: 'r5', units: [
+      { id: 'muro', name: '室町のころ', ids: R('muromachi', 1, 10), scene: 'muromachi' }, { id: 'azuchi', name: '安土桃山のころ', ids: R('azuchi', 1, 10), scene: 'azuchi' }] },
+    { key: 'edo', name: '江戸時代', color: '#e5d9e6', icon: 'r6', units: [
+      { id: 'edo1', name: '江戸幕府のはじまり', ids: R('edo', 1, 4), icon: 'u1' }, { id: 'edo2', name: '町人のくらし', ids: U('edo', [12, 13, 5, 6]), icon: 'u2' },
+      { id: 'edo3', name: '産業と交通', ids: U('edo', [11, 14, 15, 16]), icon: 'u3' }, { id: 'edo4', name: '文化の広がり', ids: U('edo', [7, 8, 17, 18]), icon: 'u4' },
+      { id: 'edo5', name: '開国と幕末', ids: U('edo', [9, 19, 10]), scene: 'edo' }] },
+    { key: 'meiji', name: '明治時代', color: '#dbe8c8', icon: 'r7', units: [
+      { id: 'meiji1', name: '新しい国づくり', ids: R('meiji', 1, 4), scene: 'meiji' }, { id: 'meiji2', name: '文明開化と教育', ids: U('meiji', [5, 8, 9]), scene: 'meiji' }, { id: 'meiji3', name: '憲法と条約', ids: U('meiji', [6, 7, 10]), scene: 'meiji' }] },
+    { key: 'taisho', name: '大正時代', color: '#f8d8c8', scene: 'taisho', units: [
+      { id: 'taisho1', name: '世界と日本', ids: U('taisho', [1, 9]), scene: 'taisho' }, { id: 'taisho2', name: '民主主義', ids: R('taisho', 2, 6), scene: 'taisho' }, { id: 'taisho3', name: 'くらしと文化', ids: U('taisho', [7, 8, 10]), scene: 'taisho' }] },
+    { key: 'showa', name: '昭和時代', color: '#d3e2ea', scene: 'showa', units: [
+      { id: 'showa1', name: '戦争の時代', ids: R('showa', 1, 4), scene: 'showa' }, { id: 'showa2', name: '戦後の日本', ids: R('showa', 5, 7), scene: 'showa' }, { id: 'showa3', name: '経済成長とくらし', ids: R('showa', 8, 10), scene: 'showa' }] },
+    { key: 'heisei', name: '平成・令和', color: '#fbe9b8', scene: 'heisei', units: [
+      { id: 'heisei1', name: 'くらしと社会', ids: R('heisei', 1, 3), scene: 'heisei' }, { id: 'heisei2', name: '地球と未来', ids: R('heisei', 4, 6), scene: 'heisei' }, { id: 'heisei3', name: '政治と私たち', ids: R('heisei', 7, 10), scene: 'heisei' }] }
+  ];
+  // 画像つき問題の足し方: 問題オブジェクトに img（pocket-drill からの相対パス）を持たせると、問題文の上に表示されます。
+  //   例) { id: 'his-img-1', s: 'soc', era: 'edo', lv: -1, q: 'この人はだれでしょう？', img: 'img/q/ieyasu.png', imgAlt: '肖像画', c: ['徳川家康', ...], a: 0, alt: [], e: '...', weak: 0 }
+  // 単元に入れるには PD_GROUPS の該当 unit の ids にその id を足します。
   const cnt = {};
   window.PD_ERAS = ERAS.map(([k, n]) => ({ key: k, name: n }));
   window.PD_QUESTIONS = window.PD_QUESTIONS.concat(D.map(([era, q, a, alt, d, e, weak]) => {
