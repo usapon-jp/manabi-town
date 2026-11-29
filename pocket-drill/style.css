@@ -85,3 +85,16 @@ input{width:24px;height:24px;accent-color:#8f7aa0}
 button:disabled{cursor:default}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.pop{display:none}}
 @media(max-width:420px){.hero{min-height:210px}.subject{padding:14px 12px;min-height:178px}.subject strong{font-size:26px}.qcard h2{font-size:18px}}
+
+.wide{position:relative;display:flex;align-items:center;gap:14px;width:100%;margin-top:14px;text-align:left;border:2px solid var(--line);border-radius:var(--r);background:var(--yellow);padding:12px 14px;box-shadow:0 4px 0 #dcc37e,0 5px 0 var(--line)}
+.wide:active{transform:translateY(4px);box-shadow:none}
+.wide .art{width:60px;height:60px;margin:0;flex:none}.wide .art .haniwa{width:36px}
+.wide strong{font-size:18px;display:block;font-weight:900}.wide small{display:block;color:var(--ink)}
+.wide .arrow{right:12px;top:50%;margin-top:-15px}
+.eras{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.era{display:block;text-align:left;border:2px solid var(--line);border-radius:var(--r);background:var(--paper);padding:0;overflow:hidden;box-shadow:0 4px 0 var(--shade),0 4px 0 1px var(--line);transition:transform .08s,box-shadow .08s}
+.era:active{transform:translateY(4px);box-shadow:none}
+.era .thumb{display:block;height:54px;background:#f7e4d6;border-bottom:2px solid var(--line)}
+.era .thumb svg{display:block;width:100%;height:100%}
+.era .nm{display:block;padding:8px 12px}.era strong{display:block;font-size:18px;font-weight:900}.era small{font-size:12px}
+.era.clear{background:#eaf3e1}

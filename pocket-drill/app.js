@@ -8,9 +8,9 @@
   const main = $('#main'), dialog = $('#dialog');
 
   // ---- 保存 ----
-  const def = () => ({ lv: { sci: 0, soc: 0 }, stars: 0, review: [], settings: { vibe: true, sound: false, speak: false } });
+  const def = () => ({ lv: { sci: 0, soc: 0 }, era: {}, stars: 0, review: [], settings: { vibe: true, sound: false, speak: false } });
   let st = def();
-  try { const r = JSON.parse(localStorage.getItem(KEY)); if (r) st = { ...def(), ...r, lv: { ...def().lv, ...r.lv }, settings: { ...def().settings, ...r.settings } }; } catch (e) {}
+  try { const r = JSON.parse(localStorage.getItem(KEY)); if (r) st = { ...def(), ...r, lv: { ...def().lv, ...r.lv }, era: { ...(r.era || {}) }, settings: { ...def().settings, ...r.settings } }; } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
 
   // ---- 部品 ----
@@ -52,7 +52,7 @@
   const stage = (s) => LV[Math.min(st.lv[s], LV.length - 1)];
 
   // ---- 画面 ----
-  const go = (name, arg) => { stopSpeak(); stopListen(); window.scrollTo(0, 0); ({ home, quiz, result, guide })[name](arg); };
+  const go = (name, arg) => { stopSpeak(); stopListen(); window.scrollTo(0, 0); ({ home, quiz, result, guide, eras })[name](arg); };
 
   function home() {
     run = null;
@@ -63,22 +63,52 @@
       <section class="hero"><svg class="scene" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${A.snowScene().replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg><div class="title"><span class="micro">TABI × STUDY</span><h1>たびするドリル</h1></div><div class="pals">${A.haniwa()}${A.rabbit()}</div></section>
       <div class="section"><h2>教科をえらぶ</h2><span class="muted">5問で1セット。4問以上正解で次の段階へ。</span></div>
       <div class="cards">${card('sci')}${card('soc')}</div>
+      <button class="wide" data-nav="eras"><span class="art">${A.haniwa()}</span><span><strong>社会｜れきし 時代べつ</strong><small>縄文から令和まで・${Object.values(st.era).filter((x) => x.clear).length} / ${window.PD_ERAS.length} 時代クリア</small></span><span class="arrow">›</span></button>
       <div class="section"><h2>きろく</h2></div>
       <div class="paper"><div class="metrics"><div><b>★ ${st.stars}</b><small>集めた星</small></div><div><b>${stage('sci')}</b><small>理科</small></div><div><b>${stage('soc')}</b><small>社会</small></div></div></div>
       <div class="section row"><h2>復習</h2><span class="muted">まちがえた問題 ${revN}問</span></div>
       <div class="actions"><button class="primary" data-review ${revN ? '' : 'disabled'}>まちがえた問題を復習する</button></div>`;
   }
 
+  const pickEra = (era, weakOnly) => {
+    const done = new Set((st.era[era] || {}).right || []);
+    const pool = Q.filter((q) => q.era === era);
+    const rank = (q) => (weakOnly ? (q.weak ? 0 : 9) : (done.has(q.id) ? 2 : 1) - (q.weak ? 0.5 : 0));
+    return shuffle(pool).sort((x, y) => rank(x) - rank(y)).slice(0, SET_SIZE);
+  };
   function buildSet(s, mode) {
-    if (mode === 'review') return shuffle(st.review.filter((id) => byId[id]).map((id) => byId[id])).slice(0, SET_SIZE);
+    if (mode === 'review') return shuffle(st.review.filter((id) => byId[id]).map((id) => byId[id])).sort((x, y) => (y.weak || 0) - (x.weak || 0)).slice(0, SET_SIZE);
     return shuffle(Q.filter((q) => q.s === s && q.lv === st.lv[s])).slice(0, SET_SIZE);
   }
 
-  function start(s, mode) {
-    const items = buildSet(s, mode);
+  function start(s, mode, items) {
+    items = items || buildSet(s, mode);
     if (!items.length) return home();
-    run = { s, mode, items, i: 0, ok: 0, starsGot: 0, wrong: [], locked: false, order: [] };
+    run = { s, mode, items, i: 0, ok: 0, starsGot: 0, wrong: [], locked: false, order: [], era: null };
     go('quiz');
+  }
+
+  function startEra(era, weakOnly) {
+    let items;
+    if (weakOnly) {
+      items = shuffle(Q.filter((q) => q.era && q.weak && (!era || q.era === era))).slice(0, SET_SIZE);
+    } else items = pickEra(era, false);
+    if (!items.length) return go('eras');
+    start('soc', weakOnly ? 'weak' : 'era', items);
+    run.era = weakOnly ? (era || null) : era;
+  }
+
+  function eras() {
+    run = null;
+    const A = window.PD_ART;
+    const weakN = Q.filter((q) => q.era && q.weak).length;
+    main.innerHTML = `
+      <div class="section"><h2>れきし 時代べつ</h2><span class="muted">時代をえらんで5問。4問以上でクリア。</span></div>
+      <div class="eras">${window.PD_ERAS.map((e) => {
+        const tot = Q.filter((q) => q.era === e.key).length, ok = ((st.era[e.key] || {}).right || []).length, clr = (st.era[e.key] || {}).clear;
+        return `<button class="era ${clr ? 'clear' : ''}" data-era="${e.key}"><span class="thumb">${A.sceneOf(e.key)}</span><span class="nm"><strong>${e.name}</strong><small>${clr ? '★ クリア ・ ' : ''}${ok} / ${tot}問</small></span></button>`;
+      }).join('')}</div>
+      <div class="actions"><button class="primary" data-weak="">にがて印の問題だけ（${weakN}問）</button><button class="link" data-nav="home">表紙へ</button></div>`;
   }
 
   function quiz() {
@@ -89,7 +119,7 @@
     const A = window.PD_ART;
     main.innerHTML = `
       <section class="quiz">
-        <div class="band ${q.s}"><svg class="scene" viewBox="0 0 360 90" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${A.scene(q).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg><span class="tag">${subj.name}・${LV[q.lv]}${run.mode === 'review' ? '・復習' : ''}</span><div class="guide-ch" id="guide">${q.s === 'soc' ? A.haniwa() : A.rabbit()}</div></div>
+        <div class="band ${q.s}"><svg class="scene" viewBox="0 0 360 90" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${A.scene(q).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg><span class="tag">${subj.name}・${q.era ? '歴史' : LV[q.lv]}${run.mode === 'review' ? '・復習' : run.mode === 'weak' ? '・にがて' : ''}</span><div class="guide-ch" id="guide">${q.s === 'soc' ? A.haniwa() : A.rabbit()}</div></div>
         <div class="row"><span class="count">${run.i + 1} / ${run.items.length}</span><span class="trail" aria-label="獲得した星">${'★'.repeat(run.starsGot) || '☆'}</span></div>
         <progress max="${run.items.length}" value="${run.i}"></progress>
         <div class="qcard"><h2 id="qtext">${esc(q.q)}</h2></div>
@@ -118,7 +148,7 @@
     const q = run.items[run.i], chosen = run.order[k], ok = chosen === q.a, right = run.order.indexOf(q.a);
     document.querySelectorAll('.choice').forEach((b, idx) => { b.disabled = true; if (idx === right) b.classList.add('good'); else if (idx === k) b.classList.add('bad'); });
     buzz(ok); beep(ok);
-    if (ok) { run.ok++; run.starsGot++; st.stars++; st.review = st.review.filter((id) => id !== q.id); }
+    if (ok) { run.ok++; run.starsGot++; st.stars++; st.review = st.review.filter((id) => id !== q.id); if (q.era) { const e = st.era[q.era] = st.era[q.era] || { right: [], clear: false }; if (!e.right.includes(q.id)) e.right.push(q.id); } }
     else { run.wrong.push(q.id); if (!st.review.includes(q.id)) st.review.push(q.id); }
     save();
     const last = run.i + 1 >= run.items.length;
@@ -156,7 +186,12 @@
       if (r.ok >= PASS && st.lv[r.s] < LV.length - 1) { st.lv[r.s]++; up = true; save(); msg = `🎉 進級！ 「${stage(r.s)}」に進みます。`; }
       else if (r.ok >= PASS) msg = '🏆 最高の段階をクリア！ このまま挑戦をくり返せます。';
       else msg = `あと${PASS - r.ok}問で進級です。解説を読んで、もう一度挑戦しよう。`;
-    } else msg = r.wrong.length ? 'まだ復習が必要な問題が残っています。' : '復習した問題はぜんぶ正解！';
+    } else if (r.mode === 'era') {
+      const nm = window.PD_ERAS.find((e) => e.key === r.era).name, e = st.era[r.era] = st.era[r.era] || { right: [], clear: false };
+      if (r.ok >= PASS) { const first = !e.clear; e.clear = true; save(); msg = first ? `🎉 「${nm}」クリア！ ★` : `「${nm}」をまた突破！`; }
+      else msg = `あと${PASS - r.ok}問で「${nm}」クリアです。解説を読んで、もう一度挑戦しよう。`;
+    } else if (r.mode === 'weak') msg = r.wrong.length ? 'にがて問題は、くり返すと身につくよ。まちがえた問題は復習にたまりました。' : 'にがて問題をぜんぶ正解！すごい！';
+    else msg = r.wrong.length ? 'まだ復習が必要な問題が残っています。' : '復習した問題はぜんぶ正解！';
     const revN = st.review.filter((id) => byId[id]).length;
     const perfect = r.ok === n && n > 0;
     const A = window.PD_ART, ch = (r.s || r.items[0].s) === 'soc' ? A.haniwa : A.rabbit;
@@ -165,9 +200,10 @@
         <div class="big-ch ${perfect ? 'party' : ''}">${ch()}</div>
         <h2>${perfect ? '✨ ぜんぶ せいかい！ ✨' : '結果'}</h2>
         <div class="paper"><div class="metrics"><div><b>${r.ok} / ${n}</b><small>正解</small></div><div><b>★ ${r.starsGot}</b><small>今回の星</small></div><div><b>★ ${st.stars}</b><small>ぜんぶの星</small></div></div></div>
-        <div class="feedback"><strong>${msg}</strong>${r.mode === 'normal' && !up && r.ok < PASS ? '<p>復習だけでは進級しません。同じ段階のセットで4問以上を目指そう。</p>' : ''}</div>
+        <div class="feedback"><strong>${msg}</strong>${(r.mode === 'normal' && !up && r.ok < PASS) || (r.mode === 'era' && r.ok < PASS) ? '<p>復習だけではクリアできません。4問以上を目指そう。</p>' : ''}</div>
         <div class="actions">
-          ${r.mode === 'review' ? '' : `<button class="primary" data-start="${r.s}">もう5問</button>`}
+          ${r.mode === 'review' ? '' : r.mode === 'era' ? `<button class="primary" data-era="${r.era}">もう5問</button>` : r.mode === 'weak' ? `<button class="primary" data-weak="${r.era || ''}">もう5問</button>` : `<button class="primary" data-start="${r.s}">もう5問</button>`}
+          ${r.mode === 'era' || r.mode === 'weak' ? '<button class="primary" data-nav="eras">時代いちらん</button>' : ''}
           ${revN ? `<button class="primary" data-review>復習する（${revN}問）</button>` : ''}
           <button class="link" data-nav="home">表紙へ</button>
         </div>
@@ -200,7 +236,7 @@
     for (const [w, n] of Object.entries(KAN)) {
       if (new RegExp(`^(${w})(ばん|番)?$`).test(t) || new RegExp(`(${w})(ばん|番)`).test(t)) hits.add(n - 1);
     }
-    run.order.forEach((o, k) => { const c = q.c[o].replace(/[A-ZＡ-Ｚ：:].*[：:]/, '').replace(/\s/g, ''); if (c.length >= 2 && (t.includes(c) || c.includes(t) && t.length >= 2)) hits.add(k); });
+    run.order.forEach((o, k) => { const names = [q.c[o]].concat(o === q.a ? (q.alt || []) : []); if (names.some((n) => { const c = n.replace(/\s/g, ''); return t === c || (c.length >= 2 && (t.includes(c) || (c.includes(t) && t.length >= 2))); })) hits.add(k); });
     return hits.size === 1 ? [...hits][0] : -1;
   }
   function voice() {
@@ -230,6 +266,9 @@
   document.addEventListener('click', (e) => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.nav === 'home') return go('home');
+    if (t.dataset.nav === 'eras') return go('eras');
+    if (t.dataset.era) return startEra(t.dataset.era, false);
+    if (t.hasAttribute('data-weak')) return startEra(t.dataset.weak || null, true);
     if (t.dataset.nav === 'settings') return settings();
     if (t.dataset.start) return start(t.dataset.start, 'normal');
     if (t.hasAttribute('data-review')) return start(null, 'review');
