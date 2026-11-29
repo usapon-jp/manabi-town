@@ -134,6 +134,14 @@ export function openStudy(p, deps, ctx = {}) {
       others.length ? h('p', { class: 'st-sec' }, subjRows.length ? 'ほかの 教科' : '教科を えらんで 5もん') : null,
       others.length ? h('div', { class: 'st-chips' }, others.map((s) => h('button', { type: 'button', class: 'pick', style: `--c:${subjectColor(p, s)}`,
         onclick: go(() => practice(p, deps, canonPractice(s), !!ctx.fromTimer)) }, s))) : null,
+      h('p', { class: 'st-sec' }, 'おでかけ・のりもの用'),
+      h('div', { class: 'st-list' },
+        h('a', { class: 'st-row subj', style: '--c:#887598;text-decoration:none;color:inherit', href: 'pocket-drill/index.html', onclick: close },
+          h('span', { class: 'st-dot' }),
+          h('span', { class: 'st-main' },
+            h('b', {}, 'たびするドリル（理科・社会）'),
+            h('small', {}, 'タップで答える一問一答・5問ずつ')),
+          h('span', { class: 'st-go' }, 'やる'))),
       ranges.length ? h('p', { class: 'st-note' }, '範囲の問題は どこで といても バーに たまるよ') : null,
       h('button', { class: 'link', type: 'button', onclick: close }, 'とじる')));
   document.body.append(sheet);
