@@ -30,7 +30,7 @@ img{display:block;max-width:100%}
 .mini .pill{min-height:50px;font-size:18px;letter-spacing:.1em;padding:6px 14px 6px 8px;gap:8px;border-radius:26px;flex:1}
 .mini .pill .ic{height:34px}
 .mini .pill.k{background:#cfdde6}.mini .pill.f{background:#fbe4a9}
-.foot{display:flex;justify-content:center;gap:14px;margin-top:16px;font-size:12px;color:var(--ink2)}.foot a{color:var(--ink2)}
+.foot{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:16px;font-size:12px;color:var(--ink2)}.foot a{color:var(--ink2)}
 /* 一覧 */
 .list{display:flex;flex-direction:column;gap:11px;padding:16px 18px}
 .row{position:relative;display:flex;align-items:center;min-height:62px;border:2.5px solid var(--line);border-radius:32px 28px 34px 26px/28px 34px 26px 32px;overflow:hidden;font-weight:900;font-size:21px;letter-spacing:.1em;box-shadow:0 3px 0 #cdb08a;text-align:left;width:100%;transition:transform .08s,box-shadow .08s}

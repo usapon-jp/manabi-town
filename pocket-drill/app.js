@@ -94,7 +94,7 @@
         <button class="pill k" data-go="records"><span class="ic">${img('ic_kiroku')}</span><span class="tx">きろく</span></button>
         <button class="pill f" data-review ${revN ? '' : 'disabled style="opacity:.6"'}><span class="ic">${img('ic_fuku')}</span><span class="tx">復習${revN ? '' : ''}</span></button>
       </div>
-      <div class="foot"><span>集めた星 ★ ${st.stars}</span>${revN ? `<span>復習 ${revN}問</span>` : ''}<a href="guide.html">遊び方</a></div>`;
+      <div class="foot"><span>集めた星 ★ ${st.stars}</span>${revN ? `<span>復習 ${revN}問</span>` : ''}<a href="guide.html">遊び方</a><a href="credits.html">画像の出典</a></div>`;
   }
 
   function soc() {

@@ -209,4 +209,32 @@
     cnt[era] = (cnt[era] || 0) + 1;
     return { id: `his-${era}-${cnt[era]}`, s: 'soc', era, lv: -1, q, c: [a, d[0], d[1]], a: 0, alt, e, weak: weak ? 1 : 0 };
   }));
+
+  // ---- 画像つき問題（パブリックドメイン／CC0の画像。出典は credits.html）----
+  const IMGQ = [
+    {"id": "his-img-dogu", "s": "soc", "era": "jomon", "lv": -1, "q": "この土の人形は何でしょう？", "img": "img/q/dogu.jpg", "imgAlt": "古代の土の人形", "c": ["土偶", "埴輪", "銅鐸"], "a": 0, "alt": [], "e": "土偶は縄文時代につくられた土の人形。まじないやいのりに使われたと考えられています。", "weak": 0, "_u": "jomon"},
+    {"id": "his-img-kaen", "s": "soc", "era": "jomon", "lv": -1, "q": "この、ほのおのような飾りのある土器は何でしょう？", "img": "img/q/jomon-kaen-doki.jpg", "imgAlt": "ほのおのような飾りのある土器", "c": ["火焔土器", "弥生土器", "須恵器"], "a": 0, "alt": [], "e": "新潟県などで見つかる縄文土器の代表。ほのおのようなかざりが名前の由来です。", "weak": 0, "_u": "jomon"},
+    {"id": "his-img-dotaku", "s": "soc", "era": "yayoi", "lv": -1, "q": "これは弥生時代に祭りの道具として使われた青銅器です。何でしょう？", "img": "img/q/dotaku.jpg", "imgAlt": "緑色の青銅器", "c": ["銅鐸", "銅鏡", "土偶"], "a": 0, "alt": [], "e": "銅鐸は豊かな実りをいのる祭りに使われたと考えられています。", "weak": 0, "_u": "yayoi"},
+    {"id": "his-img-haniwa", "s": "soc", "era": "kofun", "lv": -1, "q": "古墳のまわりにならべられた、この土の像は何でしょう？", "img": "img/q/haniwa.jpg", "imgAlt": "兜をかぶった土の像", "c": ["埴輪", "土偶", "銅鐸"], "a": 0, "alt": [], "e": "埴輪は古墳の上やまわりにならべられました。この写真は武人の形をしています。", "weak": 0, "_u": "kofun"},
+    {"id": "his-img-shotoku", "s": "soc", "era": "asuka", "lv": -1, "q": "この人物はだれでしょう？（冠位十二階や十七条の憲法で知られる）", "img": "img/q/shotoku-taishi.jpg", "imgAlt": "古い肖像画", "c": ["聖徳太子", "中大兄皇子", "天智天皇"], "a": 0, "alt": [], "e": "聖徳太子は推古天皇の摂政として、冠位十二階や十七条の憲法で政治の改革を進めました。", "weak": 0, "_u": "asuka"},
+    {"id": "his-img-horyuji", "s": "soc", "era": "asuka", "lv": -1, "q": "聖徳太子ゆかりの、世界最古級の木造建築がある、この寺はどこでしょう？", "img": "img/q/horyuji.jpg", "imgAlt": "金堂と五重塔のある寺", "c": ["法隆寺", "東大寺", "唐招提寺"], "a": 0, "alt": [], "e": "法隆寺は奈良県斑鳩町にあり、世界文化遺産に登録されています。", "weak": 0, "_u": "asuka"},
+    {"id": "his-img-daibutsu", "s": "soc", "era": "nara", "lv": -1, "q": "聖武天皇が大仏をつくらせた、この寺はどこでしょう？", "img": "img/q/todaiji-daibutsu.jpg", "imgAlt": "大きな仏像", "c": ["東大寺", "法隆寺", "平等院"], "a": 0, "alt": [], "e": "東大寺の大仏は、聖武天皇が仏教の力で国を守ろうとしてつくらせました。", "weak": 0, "_u": "nara1"},
+    {"id": "his-img-murasaki", "s": "soc", "era": "heian", "lv": -1, "q": "『源氏物語』を書いた、この人物はだれでしょう？", "img": "img/q/murasaki-shikibu.jpg", "imgAlt": "古い絵巻のような絵", "c": ["紫式部", "清少納言", "小野妹子"], "a": 0, "alt": [], "e": "紫式部は平安時代の宮廷に仕え、『源氏物語』を書きました。清少納言は『枕草子』の作者です。", "weak": 0, "_u": "heian2"},
+    {"id": "his-img-itsukushima", "s": "soc", "era": "heian", "lv": -1, "q": "平清盛があつく信仰した、海の中に大鳥居が立つ、この神社はどこでしょう？", "img": "img/q/itsukushima.jpg", "imgAlt": "海に立つ赤い大鳥居", "c": ["厳島神社", "出雲大社", "伊勢神宮"], "a": 0, "alt": [], "e": "広島県の宮島にある厳島神社は、平清盛が整えました。世界文化遺産です。", "weak": 0, "_u": "heian3"},
+    {"id": "his-img-yoritomo", "s": "soc", "era": "kamakura", "lv": -1, "q": "鎌倉幕府を開いた、この人物はだれでしょう？", "img": "img/q/minamoto-yoritomo.jpg", "imgAlt": "古い肖像画", "c": ["源頼朝", "源義経", "平清盛"], "a": 0, "alt": [], "e": "源頼朝は1192年に征夷大将軍に任じられ、鎌倉に武士の政治のしくみをつくりました。", "weak": 0, "_u": "kama1"},
+    {"id": "his-img-nobunaga", "s": "soc", "era": "azuchi", "lv": -1, "q": "長篠の戦いで鉄砲を使って勝った、この人物はだれでしょう？", "img": "img/q/oda-nobunaga.jpg", "imgAlt": "ひげのある武将の肖像", "c": ["織田信長", "豊臣秀吉", "徳川家康"], "a": 0, "alt": [], "e": "織田信長は鉄砲を使って武田軍をやぶり、安土城を築きました。", "weak": 0, "_u": "azuchi"},
+    {"id": "his-img-hideyoshi", "s": "soc", "era": "azuchi", "lv": -1, "q": "全国を統一し、検地と刀狩を行った、この人物はだれでしょう？", "img": "img/q/toyotomi-hideyoshi.jpg", "imgAlt": "古い肖像画", "c": ["豊臣秀吉", "織田信長", "徳川家康"], "a": 0, "alt": [], "e": "豊臣秀吉は検地で田畑を調べ、刀狩で農民から武器を取り上げて身分を分けました。", "weak": 0, "_u": "azuchi"},
+    {"id": "his-img-himeji", "s": "soc", "era": "edo", "lv": -1, "q": "「白鷺城」とも呼ばれる、世界文化遺産のこの城はどこでしょう？", "img": "img/q/himejijo.jpg", "imgAlt": "白い天守のある城", "c": ["姫路城", "大阪城", "松本城"], "a": 0, "alt": [], "e": "姫路城は兵庫県にあり、白くかがやく姿から白鷺城とも呼ばれます。", "weak": 0, "_u": "edo1"},
+    {"id": "his-img-ieyasu", "s": "soc", "era": "edo", "lv": -1, "q": "1603年に江戸幕府を開いた、この人物はだれでしょう？", "img": "img/q/tokugawa-ieyasu.jpg", "imgAlt": "古い肖像画", "c": ["徳川家康", "織田信長", "豊臣秀吉"], "a": 0, "alt": [], "e": "徳川家康は関ヶ原の戦いに勝ち、1603年に征夷大将軍となって江戸に幕府を開きました。", "weak": 0, "_u": "edo1"},
+    {"id": "his-img-tokaido", "s": "soc", "era": "edo", "lv": -1, "q": "歌川広重が、江戸と京都を結ぶ街道の宿場町をえがいた、このシリーズは何でしょう？", "img": "img/q/tokaido-gojusantsugi.jpg", "imgAlt": "宿場町をえがいた浮世絵", "c": ["東海道五十三次", "富嶽三十六景", "江戸名所百景"], "a": 0, "alt": [], "e": "「東海道五十三次」は歌川広重の代表作。江戸時代の街道の旅のようすが分かります。", "weak": 0, "_u": "edo3"},
+    {"id": "his-img-wave", "s": "soc", "era": "edo", "lv": -1, "q": "葛飾北斎がえがいた、この有名な浮世絵は何でしょう？", "img": "img/q/kanagawa-oki-namiura.jpg", "imgAlt": "大きな波と富士山の浮世絵", "c": ["神奈川沖浪裏", "東海道五十三次", "見返り美人図"], "a": 0, "alt": [], "e": "「冨嶽三十六景」の一つ「神奈川沖浪裏」は、世界の画家にも大きな影響をあたえました。", "weak": 0, "_u": "edo4"},
+    {"id": "his-img-ryoma", "s": "soc", "era": "edo", "lv": -1, "q": "薩長同盟のなかだちをした、この土佐藩出身の人物はだれでしょう？", "img": "img/q/sakamoto-ryoma.jpg", "imgAlt": "古い写真", "c": ["坂本龍馬", "西郷隆盛", "福沢諭吉"], "a": 0, "alt": [], "e": "坂本龍馬は、仲の悪かった薩摩藩と長州藩を結びつけ、倒幕に大きな力をつくしました。", "weak": 0, "_u": "edo5"},
+    {"id": "his-img-saigo", "s": "soc", "era": "meiji", "lv": -1, "q": "薩摩藩出身で、のちに西南戦争を起こした、この人物はだれでしょう？", "img": "img/q/saigo-takamori.jpg", "imgAlt": "古い写真", "c": ["西郷隆盛", "坂本龍馬", "大久保利通"], "a": 0, "alt": [], "e": "西郷隆盛は明治維新の中心人物でしたが、のちに士族の不満を背負って西南戦争を起こしました。", "weak": 0, "_u": "meiji1"},
+    {"id": "his-img-meiji", "s": "soc", "era": "meiji", "lv": -1, "q": "明治維新で新しい政治の中心となった、この人物はだれでしょう？", "img": "img/q/meiji-tenno.jpg", "imgAlt": "古い写真", "c": ["明治天皇", "徳川慶喜", "伊藤博文"], "a": 0, "alt": [], "e": "明治天皇のもと、五か条の御誓文が出され、新しい国づくりが始まりました。", "weak": 0, "_u": "meiji1"},
+    {"id": "his-img-fukuzawa", "s": "soc", "era": "meiji", "lv": -1, "q": "『学問のすゝめ』を書いた、この人物はだれでしょう？", "img": "img/q/fukuzawa-yukichi.jpg", "imgAlt": "古い白黒写真", "c": ["福沢諭吉", "大隈重信", "伊藤博文"], "a": 0, "alt": [], "e": "福沢諭吉は『学問のすゝめ』で学ぶことの大切さを説き、慶應義塾をつくりました。", "weak": 0, "_u": "meiji2"},
+  ];
+  window.PD_QUESTIONS = window.PD_QUESTIONS.concat(IMGQ.map((o) => { const { _u, ...q } = o; return q; }));
+  // 画像問題を単元に追加
+  const addImg = (g) => { g.forEach((gr) => gr.units.forEach((un) => IMGQ.forEach((o) => { if (o._u === un.id) un.ids.push(o.id); }))); return g; };
+  addImg(window.PD_GROUPS);
 })();
