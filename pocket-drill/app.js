@@ -57,9 +57,10 @@
   function home() {
     run = null;
     const revN = st.review.filter((id) => byId[id]).length;
-    const card = (s) => `<button class="subject ${SUB[s].cls}" data-start="${s}"><span class="art">${SUB[s].icon}</span><span><strong>${SUB[s].name}</strong><small>いまの段階：${stage(s)}<br>${st.lv[s] + 1} / ${LV.length} 段階</small></span><span class="arrow">›</span></button>`;
+    const A = window.PD_ART;
+    const card = (s) => `<button class="subject ${SUB[s].cls}" data-start="${s}"><span class="art">${s === 'soc' ? A.haniwa() : A.rabbit()}</span><strong>${SUB[s].name}</strong><small>いまの段階：${stage(s)}<br>${st.lv[s] + 1} / ${LV.length} 段階</small><span class="arrow">›</span></button>`;
     main.innerHTML = `
-      <section class="hero"><img src="landscape.svg" alt=""><div><span class="micro">TABI × STUDY</span><h1>たびするドリル</h1><p>理科と社会を、ゆっくり一問ずつ。</p></div></section>
+      <section class="hero"><svg class="scene" viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${A.snowScene().replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg><div class="title"><span class="micro">TABI × STUDY</span><h1>たびするドリル</h1></div><div class="pals">${A.haniwa()}${A.rabbit()}</div></section>
       <div class="section"><h2>教科をえらぶ</h2><span class="muted">5問で1セット。4問以上正解で次の段階へ。</span></div>
       <div class="cards">${card('sci')}${card('soc')}</div>
       <div class="section"><h2>きろく</h2></div>
@@ -85,12 +86,13 @@
     run.locked = false;
     run.order = shuffle([0, 1, 2]);
     const subj = SUB[q.s];
+    const A = window.PD_ART;
     main.innerHTML = `
       <section class="quiz">
-        <div class="row"><span class="muted">${subj.name}・${LV[q.lv]}${run.mode === 'review' ? '・復習' : ''}</span><b>${run.i + 1} / ${run.items.length}</b></div>
+        <div class="band ${q.s}"><svg class="scene" viewBox="0 0 360 90" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${A.scene(q).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg><span class="tag">${subj.name}・${LV[q.lv]}${run.mode === 'review' ? '・復習' : ''}</span><div class="guide-ch" id="guide">${q.s === 'soc' ? A.haniwa() : A.rabbit()}</div></div>
+        <div class="row"><span class="count">${run.i + 1} / ${run.items.length}</span><span class="trail" aria-label="獲得した星">${'★'.repeat(run.starsGot) || '☆'}</span></div>
         <progress max="${run.items.length}" value="${run.i}"></progress>
-        <div class="trail" aria-label="獲得した星">${'★'.repeat(run.starsGot) || '☆'}</div>
-        <h2 id="qtext">${esc(q.q)}</h2>
+        <div class="qcard"><h2 id="qtext">${esc(q.q)}</h2></div>
         <div id="choices">${run.order.map((o, k) => `<button class="choice" data-pick="${k}"><b>${k + 1}</b>${esc(q.c[o])}</button>`).join('')}</div>
         <div id="fb" aria-live="polite"></div>
         <div class="actions" id="tools"></div>
@@ -123,8 +125,21 @@
     $('#fb').innerHTML = `<div class="feedback"><strong>${ok ? '⭕ せいかい！ ★' : '✕ ざんねん'}</strong><p>${ok ? '' : `正解は ${right + 1}番「${esc(q.c[q.a])}」。`}${esc(q.e)}</p></div>`;
     $('#tools').innerHTML = `<button class="primary" data-next>${last ? '結果を見る' : '次へ'}</button>`;
     $('.trail').textContent = '★'.repeat(run.starsGot) || '☆';
+    reaction(ok, q.s);
     if (st.settings.speak) speak((ok ? '正解。' : `不正解。正解は${right + 1}番。`) + q.e);
     $('[data-next]').focus();
+  }
+
+  function reaction(ok, subj) {
+    const g = $('#guide'); if (g) g.classList.add(ok ? 'hop' : 'lie');
+    if (!ok) return;
+    cheer(subj === 'soc' ? 3 : 2, subj);
+  }
+  function cheer(n, subj) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const A = window.PD_ART, box = document.createElement('div'); box.className = 'stage';
+    for (let i = 0; i < n; i++) { const d = document.createElement('div'); d.className = 'pop'; d.style.left = (12 + (76 / n) * i + Math.random() * 8) + '%'; d.style.animationDelay = (i * 0.1) + 's'; d.innerHTML = subj === 'sci' ? A.rabbit() : A.haniwa(); box.append(d); }
+    document.body.append(box); setTimeout(() => box.remove(), 1800);
   }
 
   function next() {
@@ -143,9 +158,12 @@
       else msg = `あと${PASS - r.ok}問で進級です。解説を読んで、もう一度挑戦しよう。`;
     } else msg = r.wrong.length ? 'まだ復習が必要な問題が残っています。' : '復習した問題はぜんぶ正解！';
     const revN = st.review.filter((id) => byId[id]).length;
+    const perfect = r.ok === n && n > 0;
+    const A = window.PD_ART, ch = (r.s || r.items[0].s) === 'soc' ? A.haniwa : A.rabbit;
     main.innerHTML = `
-      <section class="quiz">
-        <h2>結果</h2>
+      <section class="quiz big">
+        <div class="big-ch ${perfect ? 'party' : ''}">${ch()}</div>
+        <h2>${perfect ? '✨ ぜんぶ せいかい！ ✨' : '結果'}</h2>
         <div class="paper"><div class="metrics"><div><b>${r.ok} / ${n}</b><small>正解</small></div><div><b>★ ${r.starsGot}</b><small>今回の星</small></div><div><b>★ ${st.stars}</b><small>ぜんぶの星</small></div></div></div>
         <div class="feedback"><strong>${msg}</strong>${r.mode === 'normal' && !up && r.ok < PASS ? '<p>復習だけでは進級しません。同じ段階のセットで4問以上を目指そう。</p>' : ''}</div>
         <div class="actions">
@@ -155,6 +173,7 @@
         </div>
       </section>`;
     beep(r.ok >= PASS);
+    if (perfect) cheer(8, (r.s || r.items[0].s));
   }
 
   function guide() {
