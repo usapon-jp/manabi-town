@@ -136,7 +136,7 @@ export function openStudy(p, deps, ctx = {}) {
         onclick: go(() => practice(p, deps, canonPractice(s), !!ctx.fromTimer)) }, s))) : null,
       h('p', { class: 'st-sec' }, 'おでかけ・のりもの用'),
       h('div', { class: 'st-list' },
-        h('a', { class: 'st-row subj', style: '--c:#887598;text-decoration:none;color:inherit', href: 'pocket-drill/index.html', onclick: close },
+        h('a', { class: 'st-row subj', style: '--c:#887598;text-decoration:none;color:inherit', href: 'https://usapon-jp.github.io/tabisuru-drill/', onclick: close },
           h('span', { class: 'st-dot' }),
           h('span', { class: 'st-main' },
             h('b', {}, 'たびするドリル（理科・社会）'),
