@@ -297,8 +297,29 @@ let bgmListDel = null;
 // live: タイマー中にひらく。曲をえらんでも とまらず、そのまま ながれる
 async function openBgmPicker(onClose, live = false) {
   const tracks = await bgm.listTracks();
-  const close = () => { bgmListEdit = null; bgmListDel = null; if (!live) bgm.stop(); sheet.remove(); onClose?.(); };
-  const status = h('p', { class: 'sheet-sub' }, '');
+  const removeSheet = () => {
+    if (exportUrl) URL.revokeObjectURL(exportUrl);
+    sheet.remove();
+  };
+  const close = () => { bgmListEdit = null; bgmListDel = null; if (!live) bgm.stop(); removeSheet(); onClose?.(); };
+  const status = h('p', { class: 'sheet-sub', role: 'status' }, '');
+  const download = h('a', { class: 'btn small', download: 'manabi-bgm.json', hidden: true }, 'BGMファイルを保存');
+  let exportUrl;
+  const exportButton = h('button', { class: 'btn small', type: 'button', onclick: async () => {
+    exportButton.disabled = true;
+    status.textContent = 'BGMファイルを準備中…';
+    try {
+      const file = await bgm.exportLibrary();
+      if (!download.isConnected) return;
+      if (exportUrl) URL.revokeObjectURL(exportUrl);
+      exportUrl = URL.createObjectURL(file);
+      download.href = exportUrl;
+      download.hidden = false;
+      status.textContent = '「BGMファイルを保存」を押してね。';
+    } catch {
+      status.textContent = '書き出せなかったよ。空き容量を確認して、もう一度ためしてね。';
+    } finally { exportButton.disabled = false; }
+  } }, 'ミッケ用に書き出す');
   const fileIn = h('input', { type: 'file', accept: 'audio/*,video/*,.m4a,.mp3,.aac,.wav,.ogg,.mp4,.mov', hidden: true, onchange: async () => {
     const f = fileIn.files[0]; if (!f) return;
     status.textContent = 'とりこみ中…（動画は音だけ取り出すよ）';
@@ -309,7 +330,7 @@ async function openBgmPicker(onClose, live = false) {
     status.textContent = '読みこみ中…';
     try { const n = await bgm.importLibrary(f); status.textContent = `${n}曲 入れたよ`; close(); openBgmPicker(onClose, live); } catch (e) { status.textContent = '読めなかった…前のタイマーの「書き出し」ファイルを選んでね'; }
   } });
-  const reopen = () => { sheet.remove(); openBgmPicker(onClose, live); };
+  const reopen = () => { removeSheet(); openBgmPicker(onClose, live); };
   const list = bgm.playlist();
   const style = bgm.playStyle();
   const sel = bgm.selectedId();
@@ -432,7 +453,8 @@ async function openBgmPicker(onClose, live = false) {
       h('details', { class: 'bgm-more' }, h('summary', {}, '曲を ふやす（おうちの人と）'),
         h('div', { class: 'row' },
           h('button', { class: 'btn small', onclick: () => fileIn.click() }, '＋ 曲や動画から入れる'),
-          h('button', { class: 'btn small', onclick: () => libIn.click() }, '前のタイマーの書き出し'))),
+          h('button', { class: 'btn small', onclick: () => libIn.click() }, '前のタイマーの書き出し'),
+          exportButton, download)),
       fileIn, libIn,
       h('button', { class: 'btn primary', onclick: close }, 'とじる')));
   document.body.append(sheet);
