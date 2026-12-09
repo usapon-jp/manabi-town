@@ -263,30 +263,6 @@ export async function importLibrary(file) {
   return n;
 }
 
-export async function exportLibrary() {
-  const customTracks = [];
-  for (const track of await listTracks()) {
-    if (track.from === 'standard') continue;
-    const blob = await getFrom(track.from === 'old' ? track.db : OWN_DB, track.id);
-    if (!blob) throw new Error('Missing BGM track');
-    const dataUrl = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(blob.type ? blob : new Blob([blob], { type: 'application/octet-stream' }));
-    });
-    customTracks.push({ id: track.id, name: track.name, kind: track.kind, dataUrl });
-  }
-  return new Blob([JSON.stringify({
-    format: 'manabi-bgm-library-v1',
-    customTracks,
-    lists: lists(),
-    listId: activeListId(),
-    selected: selectedId(),
-    mode: playStyle(),
-  })], { type: 'application/json' });
-}
-
 export async function removeTrack(id) {
   meta.tracks = meta.tracks.filter((t) => t.id !== id);
   if (meta.selected === id) meta.selected = 'standard-bgm-1';
