@@ -95,6 +95,6 @@ export function maybeDaily1(p, deps, { resume = false } = {}) {
   if (!hasDaily1(p) || daily1Done(p)) return;
   if (resume && Date.now() - lastShown < SHOW_GAP) return;
   // 問題をといている間・ほかのシートや つかいかたが 出ている間は じゃましない
-  if (document.body.classList.contains('running') || document.querySelector('.sheet, .tour-ring, .timer-run')) return;
+  if (document.body.classList.contains('running') || document.querySelector('.sheet, .tour, .tour-ring, .avatar-name, .egg-intro, .timer-run')) return;
   openDaily1(p, deps);
 }

@@ -40,7 +40,7 @@ const ART = {
   '学校': frame(`
     <rect x="22" y="104" width="156" height="64" rx="8" fill="#fff3dc"/><rect x="14" y="96" width="172" height="14" rx="4" fill="#d9644f"/>
     <rect x="80" y="48" width="40" height="52" rx="4" fill="#fff3dc"/><path d="M74 54 L100 22 L126 54 Z" fill="#d9644f"/>
-    <circle cx="100" cy="72" r="13" fill="#fff" stroke="#93603e" stroke-width="3"/><path d="M100 72 V63 M100 72 L107 75" stroke="#4a4a4a" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="100" cy="72" r="13" fill="#9fd3e8" stroke="#93603e" stroke-width="3"/><path d="M93 78 Q93 64 100 64 Q107 64 107 78 Z" fill="#ffd45c"/><circle cx="100" cy="80" r="2.5" fill="#d9a83a"/>
     <path d="M90 168 V138 a10 10 0 0 1 20 0 V168 Z" fill="#c78a4f"/>
     ${[40, 62, 128, 150].map((x) => `<rect x="${x}" y="120" width="18" height="24" rx="4" fill="#bfe6ff" stroke="#fff" stroke-width="3"/>`).join('')}
     <rect x="168" y="62" width="3" height="40" fill="#8a8a8a"/><rect x="171" y="62" width="18" height="11" fill="#ff7a7a"/>`),
@@ -51,11 +51,11 @@ const ART = {
   '虹': frame(`
     ${['#ff6b6b', '#ffa94d', '#ffe066', '#8ce99a', '#74c0fc', '#b197fc'].map((c, i) => `<path d="M${22 + i * 7} 160 a${78 - i * 7} ${78 - i * 7} 0 0 1 ${(78 - i * 7) * 2} 0" fill="none" stroke="${c}" stroke-width="8"/>`).join('')}
     <ellipse cx="40" cy="162" rx="30" ry="14" fill="#fff"/><ellipse cx="160" cy="162" rx="30" ry="14" fill="#fff"/>`),
-  '塔': frame(`
+  '時計塔': frame(`
     <rect x="76" y="70" width="48" height="100" rx="6" fill="#f4e9ff"/><path d="M68 76 L100 28 L132 76 Z" fill="#ff8fb3"/>
     <path d="M100 14 l4 9 10 1 -7 7 2 10 -9 -5 -9 5 2 -10 -7 -7 10 -1 Z" fill="#ffe066"/>
     <path d="M92 170 V148 a8 8 0 0 1 16 0 V170 Z" fill="#c78a4f"/>
-    <rect x="90" y="92" width="20" height="26" rx="8" fill="#ffe39a"/>
+    <circle cx="100" cy="104" r="15" fill="#fffaf0" stroke="#c7a6ff" stroke-width="4"/><path d="M100 104 V93" stroke="#5a4a7a" stroke-width="3" stroke-linecap="round"/><circle cx="100" cy="104" r="2.5" fill="#5a4a7a"/>
     <rect x="46" y="112" width="30" height="58" rx="6" fill="#f4e9ff"/><path d="M42 116 L61 86 L80 116 Z" fill="#74c0fc"/>
     <rect x="124" y="112" width="30" height="58" rx="6" fill="#f4e9ff"/><path d="M120 116 L139 86 L158 116 Z" fill="#74c0fc"/>`),
 };

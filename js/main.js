@@ -14,26 +14,38 @@ import { scanButton } from './scan.js';
 import { feedbackCard } from './feedback.js';
 import { photosCard } from './photos.js';
 import { openAsk } from './ask.js';
-import { townAskButton } from './townask.js';
+import { townAskButton, openTownAsk } from './townask.js';
+import { openAvatarNaming } from './avatarname.js';
+import { openDressup } from './dressup.js';
+import { hasAvatarName, avatarName } from './avatar.js';
+import { initEggs, offerEggs, piyoSay } from './eggui.js';
+import { initBank } from './bankui.js';
+import { initCamera, openCamera } from './cameraui.js';
+import { initAlbum } from './albumui.js';
+import { hasEggs, addWarmth, questSubjectFor, TUNE as EGG_TUNE } from './eggs.js';
+import { currentIslandId, START as START_ISLE } from './islands.js';
 import { bindControls } from './controls.js';
 import { levelOf, streak, week } from './progress.js';
 import { renderTimerTab, startTimer, resumeIfRunning, restoreTimers, matchRuns, kindForItem, minutesOn } from './timer.js';
-import { openBonus, bonusCount, openRecommend, startDrill, progressParts, lookProgress } from './bonus.js';
+import { drillRows, pointsCard, openRecommend, startDrill, progressParts, lookProgress } from './bonus.js';
 import { DRILLS } from './quests.js';
 import { icon } from './icons.js';
 import { openGacha, stones, capsuleIcon, checkFree } from './gacha.js';
 import { askAI, aiLeft, aiUsedToday, DAY_LIMIT } from './ai.js';
-import { recordResults, dueReview, startReview, reviewStats, REVIEW_PER_CORRECT, dueForTopics, settleReview } from './review.js';
-import { openTestEntry, openWeak, startWeak, testHistory } from './tests.js';
+import { recordResults, dueForTopics, settleReview } from './review.js';
+import { openTestEntry, testHistory } from './tests.js';
 import { startSync } from './sync.js';
 import { syncCard, openLogin, openPicker, askPin, pinField, pinFor } from './account.js';
 import { openPlanChat, startCheck, summary as planSummary, PLAN_BONUS, dailyBase, extraQuestions, dailyLabel, activeExtras, stockMisses, missWork, daysToTest, ensurePool, hasPool, isKanjiRange, isTestRange, poolKey, kanjiWriteOnly, dropKanjiReads, perDayFor } from './coach.js';
 import { startNotify, notifyCard } from './notify.js';
 import { isAdult, todayRoutines, checkRoutine, renderRoutineTab, consultCta, openConsult, ROUTINE_POINTS } from './adult.js';
 import { subjectNames, subjectColor, openSubjectEditor } from './subjects.js';
-import { moreCard } from './more.js';
+import { setStudyHooks, studyButton, openStudy, testSoon } from './study.js';
+import { cardsButton } from './cards.js';
 import { openStoryList } from './story.js';
-import { brainCard, openBrain } from './brain.js';
+import { brainCard, brainPanel } from './brain.js';
+import { readBook, nextStage } from './thinking-progress.js';
+import { STAGES as THINK_STAGES } from './thinking-bank.js';
 import { openDiary, diaryFab } from './diary.js';
 import { sortPinned, togglePin } from './pins.js';
 import { mineToday, toggleMine, removeMine, renameMine, mineAdder, MINE_POINTS } from './mytodo.js';
@@ -74,6 +86,9 @@ const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k 
 let tab = 'home';
 let todoOpen = false;   // 「TODO を 書く」を ひらいている間は たたまない
 let todayAll = false;   // 「やること」のリストを ぜんぶ 見せる
+// 「勉強」タブの 3つ: まいにち（きょうやること・漢字・英単語・計算）／ミニゲーム（ひらめきパズル）／考える教室。
+// アプリを ひらいた ときは いつも「まいにち」（すぐ 勉強を はじめられるように。2026-11-17 フミオさん）
+let questView = 'daily';
 let goalAdd = false;   // 「目標」タブで 入れるフォームを ひらいて見せる（ホームの ＋ ボタンから）
 
 // 起動画面は、勉強の画面ができたらすぐ消す。3Dの草原は そのあと裏で読み込む（起動を早くするため）
@@ -84,9 +99,12 @@ function hideSplash() {
   setTimeout(() => splash.remove(), 500);
 }
 const worldEl = document.getElementById('world');
+let worldReady;
+const worldLoaded = new Promise((r) => { worldReady = r; });
 worldEl.classList.add('loading');
 requestAnimationFrame(() => setTimeout(() => {
   hideSplash();
+  // 小6は ひらくたびに「きょうの1もん」（js/daily1.js）。起動画面が 消えたら すぐ出す（3Dの草原は その うらで 読みこむ）
   { const p = currentProfile(); if (p?.tutorialDone) maybeDaily1(p, bonusDeps); }
   // 起動画面が消えて 勉強の画面が見えてから、草原を作りはじめる
   setTimeout(() => {
@@ -94,10 +112,22 @@ requestAnimationFrame(() => setTimeout(() => {
       .then((m) => {
         world = m.createWorld(worldEl);
         world.setActive(tab === 'home');
+        // ピヨ先生を タップすると「まちの つかいかた」を きける
+        world.onTapPiyo = () => { const p = currentProfile(); if (p && !document.querySelector('.tour, .avatar-name, .egg-intro, .egg-born, .egg-plant')) openTownAsk(p); };
+        // 教科の たまご: タッチで ようすを 見る・「〇〇を べんきょうする」で タイマーへ（教科を えらんだ ところから）
+        initEggs(world, { isHome: () => tab === 'home' && !covered(), study: (p, subject) => studySubject(p, subject) });
+        // カメラ: 理科の たまごが 孵化したら ひらく（町の 右がわの ボタン）
+        initCamera(world, { isHome: () => tab === 'home' && !covered() });
+        // アルバム: 社会の たまごが 孵化したら ひらく（カメラの ボタンの 下）。カメラの 写真が ページに たまる
+        initAlbum({ isHome: () => tab === 'home' && !covered(), openCamera });
+        initBank({ isHome: () => tab === 'home' && !covered(), say: (t) => piyoSay(t), render: () => render() });
+        // 時計塔（Lv10）を タップすると 町の 時計を まわせる（空が 朝・昼・夕方・夜に かわる）
+        world.onTapClock = () => { if (!document.querySelector('.tour, .avatar-name, .clock-dial, .wlevel, .egg-intro, .egg-born, .egg-plant')) import('./clockdial.js').then((m) => m.openClockDial(world)).catch(() => {}); };
+        worldReady();
         requestAnimationFrame(() => worldEl.classList.replace('loading', 'ready'));
       })
       // 3D は読み込みに失敗してもアプリ自体は使えるようにする
-      .catch(() => { worldEl.classList.remove('loading'); worldEl.classList.add('no-3d'); });
+      .catch(() => { worldEl.classList.remove('loading'); worldEl.classList.add('no-3d'); worldReady(); });
   }, 450);
 }, 150));
 
@@ -109,6 +139,7 @@ new MutationObserver(() => {
   if (c === wasCovered) return;
   wasCovered = c;
   world?.setActive(tab === 'home' && !c);
+  if (!c && tab === 'home') retryHome();   // シートを とじたら、出せなかった 名前・チュートリアルを
 }).observe(document.body, { childList: true, attributes: true, attributeFilter: ['class'] });
 
 // 保存まわりのお知らせ
@@ -127,7 +158,7 @@ window.addEventListener('manabi-sync-merged', () => toast('ほかの端末の �
 // ログインしたら「だれが つかう？」
 function afterLogin() {
   toast('ログインしたよ。進みを そろえたよ');
-  if (getState().profiles.length > 1 || !currentProfile()) openPicker((id) => { switchProfile(id); show('home'); resumeIfRunning(currentProfile(), timerDeps); }, { closable: !!currentProfile() });
+  if (getState().profiles.length > 1 || !currentProfile()) openPicker((id) => { switchProfile(id); show('home'); resumeIfRunning(currentProfile(), timerDeps); setTimeout(() => startHome(currentProfile()), 500); }, { closable: !!currentProfile() });
   else show('home');
 }
 
@@ -206,6 +237,8 @@ const bonusDeps = {
   celebrate: () => world?.celebrate(),
   goTab: (t) => show(t),   // ボーナスから そのページへ
   openRecommend: () => openRecommend(currentProfile(), recommendations(currentProfile()), bonusDeps),
+  // ガチャで もらった 帽子を すぐ かぶる（きせかえ）
+  dressup: (p) => { show('home'); worldLoaded.then(() => openDressup(p, { world, onDone: () => render() })); },
 };
 
 // ピヨちゃんと 勉強する（デイリーの あとも つづけて とける）
@@ -214,11 +247,20 @@ const moreDeps = {
   makeAI: (p, subject, n) => aiPractice(p, subject, n),
   aiSubjects: (p) => practiceSubjects(p, subjectNames(p)),
 };
+// 「テスト勉強をする」の きょうの分 = デイリーの パーツ
+setStudyHooks({ parts: (p) => dailyParts(p), done: (p) => partsDone(p), start: (p, part) => startDaily(p, part) });
+
+// たまごの カードの「〇〇を べんきょうする」: タイマーの 教科を その教科に して ひらく
+function studySubject(p, subject) {
+  if (subjectNames(p).includes(subject)) { p.timerPrefs = { ...(p.timerPrefs || {}), subject }; save(); }
+  show('timer');
+}
 
 function show(next) {
   tab = next;
   tabs.forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   render();
+  if (tab === 'home') retryHome();
 }
 
 function render() {
@@ -228,7 +270,6 @@ function render() {
   if (p.items.map(migrateHomework).some(Boolean)) save();
   const lv = levelOf(p);
   const st = streak(p);
-  const bonusN = bonusCount(p);
   checkFree(p);   // きょうの ガチャ石・レベルアップの石
   fill(hud,
     h('div', { class: 'who', role: 'button', tabindex: 0, 'aria-label': '進み具合を 見る', onclick: () => show('todo'), onkeydown: (e) => { if (e.key === 'Enter') show('todo'); } },
@@ -238,11 +279,9 @@ function render() {
     h('div', { class: 'stats' },
       h('span', { class: `fire ${st.doneToday ? 'on' : ''}`, title: 'れんぞく日数' }, icon('flame'), `${st.n}`),
       h('span', { class: 'points' }, icon('sprout'), `${p.points}`),
-      h('button', { class: 'bonus-btn', 'aria-label': 'ボーナス', onclick: () => openBonus(p, bonusDeps) },
-        icon('gift'), bonusN ? h('i', { class: 'badge' }, bonusN) : null),
       h('button', { class: 'bonus-btn gacha-btn', 'aria-label': 'ガチャ', onclick: () => openGacha(p, bonusDeps) },
-        capsuleIcon(), stones(p) ? h('i', { class: 'badge stone' }, stones(p)) : null),
-      h('button', { class: 'bonus-btn puzzle-btn', 'aria-label': 'ひらめき パズル', onclick: () => openBrain(p, bonusDeps) }, icon('puzzle'))),
+        capsuleIcon(), stones(p) ? h('i', { class: 'badge stone' }, stones(p)) : null)),
+      // 上の バーは ガチャ だけ（ポイントの お題・ひらめき パズルは「勉強」タブの 中。2026-11-17 フミオさん）
   );
   hud.hidden = false;
   askFab.hidden = tab === 'home';
@@ -254,6 +293,8 @@ function render() {
     gb.querySelector('.tab-badge')?.remove();
     if (!p.items.some((i) => !i.done)) gb.append(h('i', { class: 'tab-badge dot' }, '!')); }
   menuBtn.hidden = false;
+  // 子どもは「勉強」、おとなは ルーティーンなので「やること」
+  document.querySelector('.tabs [data-tab="quest"] .tab-name').textContent = isAdult(p) ? 'やること' : '勉強';
   document.body.dataset.tab = tab;
   if (tab !== 'home') { document.body.classList.remove('menu-open'); menuBtn.replaceChildren(icon('menu')); }
   const home = tab === 'home';
@@ -265,7 +306,7 @@ function render() {
     renderHome(p);
     if (mineFocus) { mineFocus = false; bubble.querySelector('.mine-input')?.focus(); }
   } else if (tab === 'todo') renderTodo(p);   // タブ名は「進み具合」: 進みを見る → 目標・テスト・宿題を 決める
-  else if (tab === 'quest') (isAdult(p) ? renderRoutineTab(panel, p, { gain, addPoints, deleteButton, render: () => render(), todayCard: () => [todayCard(p), brainCard(p, bonusDeps)] }) : renderQuest(p));   // タブ名は「やること」: きょうの内容を 見る・足す
+  else if (tab === 'quest') (isAdult(p) ? renderRoutineTab(panel, p, { gain, addPoints, deleteButton, render: () => render(), todayCard: () => [todayCard(p), pointsCard(p, bonusDeps), brainCard(p, bonusDeps)] }) : renderQuest(p));   // タブ名は「やること」: きょうの内容を 見る・足す
   else if (tab === 'timer') renderTimerTab(panel, p, timerDeps);
   else renderSettings(p);
   if (!home && mineFocus) { mineFocus = false; panel.querySelector('.mine-input')?.focus(); }
@@ -293,7 +334,7 @@ function profileForm(message, label) {
     if (!name.value.trim()) return;
     addProfile(name.value.trim(), grade.value);
     show('home');
-    setTimeout(() => runTutorial(currentProfile()), 400);
+    setTimeout(() => startHome(currentProfile()), 400);
   } },
   h('p', { class: 'lead' }, message),
   h('label', {}, 'なまえ', name),
@@ -449,9 +490,11 @@ function renderHome(p) {
       isAdult(p) ? (tasks.length ? null : consultCta(p, bonusDeps)) : p.coach ? null : h('button', { class: 'plan-cta', onclick: () => openPlanChat(p, bonusDeps) },
         icon('sparkles'), h('span', {}, h('b', {}, 'はじめに ピヨ先生と 作戦会議'), h('small', {}, `進め方を いっしょに決めよう・+${PLAN_BONUS}`))),
       goBtn,
+      studyButton(p, moreDeps),   // 「テスト勉強をする／勉強をする」: きょうの分と 教科を えらぶ 1まい（2026-11-15）
       bar,
       dueCard(p, urgent),
-      homeRangeBar(p, rangeDeps(p)),   // テスト範囲の すすみバー（タップで 教科ごと）
+      // テスト範囲の すすみバー（タップで 教科ごと）。問題の 進みは「テスト勉強をする」の中
+      homeRangeBar(p, rangeDeps(p)),
       rangeNeedsRow(p, rangeDeps(p)),  // 範囲が まだの 教科は「テスト範囲を 入れてね」
       h('details', { class: 'all-tasks', open: listOpen || null, ontoggle: (e) => { listOpen = e.target.open; } },
         h('summary', {}, 'きょうのリスト'),
@@ -768,6 +811,8 @@ async function startDaily(p, part) {
     const done = partsDone(p);
     if (done[part.id] || p.daily[key]) { save(); return 'れんしゅうなので ポイントはないよ'; }
     done[part.id] = { score, total };
+    // 教科の たまご・たねも あたたまる（タイマーは 記録から 数えるので、ここは クエストの分だけ）
+    addWarmth(p, questSubjectFor(p, part, subjectNames(p)), EGG_TUNE.questMin, `quest:${key}:${part.id}`);
     let pts = score * POINTS_PER_CORRECT;
     const all = dailyParts(p).every((t) => done[t.id]);
     if (all) {
@@ -778,7 +823,19 @@ async function startDaily(p, part) {
     if (pts > 0) gain(p, pts, `きょうのクエスト: ${part.label}`); else save();
     render();
     return all ? `+${pts} ポイント！きょうのクエスト ぜんぶ クリア！` : `+${pts} ポイント！`;
-  }, { again: () => {
+  }, { onAbort: async (score, total, all) => {
+    // とちゅうで やめても、答えた 問題は 記録する（ワークの ことばを「出した」に して、つぎは つづきから）。ポイントは パーツを おえた ときだけ
+    // 書き方「テスト」の 採点まちは おわるのを まってから（まだの 答えを まちがいに しない）。採点できなかった 答えは 入れない
+    await Promise.allSettled(all.map((r) => r.job).filter(Boolean));
+    const results = all.filter((r) => !r.wait);
+    if (!results.length) return;
+    settleReview(p, results.filter((r) => againSet.has(r.q)));
+    recordResults(p, results.filter((r) => !againSet.has(r.q)), 'きょうのクエスト');
+    stockMisses(p, results);
+    stockRetry(p, results);
+    save();
+    render();
+  }, again: () => {
     const nx = nextPart(p);
     return nx ? { label: `つぎ: ${nx.label} ${nx.n}もん`, onClick: () => startDaily(p, nx) } : retryAgain(p);
   } });
@@ -869,25 +926,49 @@ function renderQuest(p) {
     ),
   ));
 
-  // 「やること」タブ: きょうの リスト（書いて たせる）→ きょうのクエスト → やりなおし → 小テスト → しつもん
+  // 「勉強」タブ: 上に 3つの 種類（まいにち／ミニゲーム／考える教室）。2026-11-17 フミオさん「勉強するときに すぐ 始められるように」
+  const kinds = [['daily', 'book-open', 'まいにち'], ['game', 'puzzle', 'ミニゲーム'], ['think', 'lightbulb', '考える教室']];
+  const seg = h('div', { class: 'quest-seg', role: 'tablist', 'aria-label': '勉強の しゅるい' },
+    kinds.map(([v, ic, label]) => h('button', { type: 'button', role: 'tab', class: questView === v ? 'on' : '', 'aria-selected': String(questView === v),
+      onclick: () => { questView = v; render(); panel.scrollTop = 0; } }, icon(ic), h('span', {}, label))));
+  if (questView === 'game') { fill(panel, h('h2', {}, '勉強'), seg, brainPanel(p, bonusDeps)); return; }
+  if (questView === 'think') { fill(panel, h('h2', {}, '勉強'), seg, thinkCard(p)); return; }
+
+  // まいにち: つぎは これ！（1タップで はじまる）→ きょうのクエスト（漢字・英単語・計算）→ もっと 5もん →
+  // テスト勉強（教科を えらぶ）→ きょうの リスト → ポイントの お題 → そのほか（たたむ）
+  const next = homeTasks(p).find((t) => !t.done);
+  const toggle = (t) => toggleTask(p, t);
+  const allDaily = !!result;
   fill(panel,
-    h('h2', {}, 'やること'),
-    todayCard(p),
+    h('h2', {}, '勉強'),
+    seg,
+    // おまかせ（つぎの 1つが すぐ はじまる）／じぶんで えらぶ（教科を えらぶ）の 2つ（2026-11-17 フミオさん）
+    h('div', { class: 'pick-two' },
+      next
+        ? h('button', { class: 'go quest-go', onclick: () => (next.kind === 'daily' ? startDaily(p) : openStep(p, next, toggle)) },
+          h('span', { class: 'go-label' }, icon('sparkles'), ' おまかせ'),
+          h('span', { class: 'go-task' }, next.label),
+          h('span', { class: 'go-arrow', 'aria-hidden': 'true' }, icon('chevron-right')))
+        : h('div', { class: 'go done quest-go' }, h('span', { class: 'go-task' }, icon('party-popper'), ' きょうの分は ぜんぶ できた！')),
+      isAdult(p) ? null : h('button', { class: 'self-pick', onclick: () => openStudy(p, moreDeps) },
+        h('span', { class: 'go-label' }, icon('pointer'), ' じぶんで えらぶ'),
+        h('span', { class: 'go-task' }, '教科を えらぶ'),
+        testSoon(p)[0] ? h('small', {}, `${testSoon(p)[0].name}テスト ${daysLabel(testSoon(p)[0].days)}`) : null)),
     h('div', { class: 'card quest' },
-      h('h3', {}, 'きょうのクエスト', result ? h('small', { class: 'today-left' }, ' ぜんぶ クリア！') : null),
-      h('p', { class: 'hint' }, '上から じゅんに やろう'),
+      h('h3', {}, icon('repeat'), ' まいにちの クエスト', allDaily ? h('small', { class: 'today-left' }, ' ぜんぶ クリア！') : null),
       partRows(p),
-      retryList(p).length && result
+      retryList(p).length && allDaily
         ? h('button', { class: 'btn primary', onclick: () => runRetry(p) }, icon('repeat'), ` まちがえた ${retryList(p).length}もんを もう一度`)
         : null,
+      // もう 5もん（ポイント）: きょうの クエストが おわるまでは たたむ（つぎに やる ことを 1つに）
+      isAdult(p) ? null : h('details', { class: 'more-drills', open: allDaily || null }, h('summary', {}, 'もっと やる（漢字・英単語・計算 5もん）'), drillRows(p, bonusDeps)),
       isAdult(p) ? null : h('button', { class: 'link', onclick: () => openPlanChat(p, bonusDeps) }, '中身を かえる（ピヨ先生と 作戦会議）')),
     missCard(p),
-    moreCard(p, moreDeps),
+    todayCard(p),
+    pointsCard(p, bonusDeps),
+    h('details', { class: 'fold-sec' }, h('summary', {}, icon('notebook-pen'), ' 小テスト・動画・しつもん・印刷'),
     isAdult(p) ? null : h('button', { class: 'btn', onclick: () => openStoryList({ p, gain, render }) }, icon('film'), ' ながれ動画（社会・理科）'),
-    brainCard(p, bonusDeps),
-    h('details', { class: 'fold-sec' }, h('summary', {}, icon('notebook-pen'), ' やりなおし・小テスト・しつもん'),
-    reviewCard(p),
-    weakCard(p),
+    cardsButton(p),
     h('h3', {}, '小テスト'),
     quizzes.length ? h('ul', { class: 'items' }, quizzes) : h('p', { class: 'empty' }, 'テスト範囲のプリントをClaudeに送ると、小テストを作ってもらえるよ。もらったコードは「せってい」の「とりこみ」に貼ってね。'),
     h('div', { class: 'card quest' },
@@ -898,6 +979,30 @@ function renderQuest(p) {
         h('button', { class: 'btn', onclick: () => openAsk(p, { mode: 'zu' }) }, icon('shapes'), ' 図で'),
         h('button', { class: 'btn', onclick: () => openAsk(p, { mode: 'yomu' }) }, icon('volume-2'), ' 読み上げ'),
         h('button', { class: 'btn', onclick: () => openAsk(p, { mode: 'talk' }) }, icon('languages'), ' 英会話')))));
+}
+
+// 「勉強」タブの「考える教室」: ピヨちゃんの考える教室（絵本の すごろく）の 入口
+function thinkCard(p) {
+  const book = readBook(p);
+  const at = nextStage(book);
+  const daily = book.stamps.filter((s) => s.day === today()).length;
+  return h('div', { class: 'card quest think-card' },
+    h('img', { class: 'think-piyo', src: 'assets/brain/piyo-paper.svg', alt: '', width: 70, height: 96 }),
+    h('h3', {}, 'ピヨちゃんの 考える教室'),
+    h('p', {}, '1問ずつ じっくり 考える 絵本の すごろく。ヒントも あるよ'),
+    h('div', { class: 'think-prog' }, h('span', { class: 'rbar' }, h('i', { style: `width:${Math.round((at / THINK_STAGES) * 100)}%` })),
+      h('small', {}, at >= THINK_STAGES ? 'さいごまで 読んだ！' : `${at} / ${THINK_STAGES}マス${daily ? `・きょう ${daily}もん` : ''}`)),
+    h('button', { class: 'btn primary', type: 'button', onclick: async (e) => {
+      const button = e.currentTarget;
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        (await import('./thinking.js')).openThinkingClassroom(p);
+        // 教室を とじたら 進みの バーを 直す
+        const mo = new MutationObserver(() => { if (!document.querySelector('.thinking-overlay')) { mo.disconnect(); render(); } });
+        mo.observe(document.body, { childList: true });
+      } catch { toast('教室を ひらけなかったよ。もう一度 ためしてね'); } finally { button.disabled = false; }
+    } }, icon('book-open'), book.introduced ? ' つづきから 考える' : ' 教室を ひらく'));
 }
 
 // きょうの ふりかえり用の まとめ（できた数・勉強の分）
@@ -957,30 +1062,6 @@ function scheduleCard(p) {
           h('small', {}, daysLabel(d)));
       }))
       : h('p', { class: 'empty' }, 'まだ 予定が ないよ。上の「いれる」から テストや宿題を 入れよう'));
-}
-
-// やりなおしクエスト（まちがえた問題を 次の日・3日後・1週間後に）
-function reviewCard(p) {
-  const st = reviewStats(p);
-  return h('div', { class: 'card quest review' },
-    h('h3', {}, icon('notebook-pen'), ' やりなおしクエスト'),
-    st.due
-      ? h('p', {}, `まちがえた問題が ${Math.min(st.due, 5)}もん まってるよ。1もん${REVIEW_PER_CORRECT}ポイント`)
-      : h('p', { class: 'empty' }, st.waiting ? `つぎの やりなおしは また こんど（${st.waiting}もん まち）` : 'まちがえた問題は ここに たまるよ'),
-    st.mastered ? h('p', { class: 'cleared' }, `これまでに ${st.mastered}もん おぼえた！`) : null,
-    st.due ? h('button', { class: 'btn primary', onclick: () => startReview(p, { gain, render }) }, 'やりなおす') : null);
-}
-
-// にがてクエスト（実力テストで まちがえたところ）
-function weakCard(p) {
-  const weak = openWeak(p);
-  if (!weak.length) return null;
-  return h('div', { class: 'card quest tests' },
-    h('h3', {}, icon('target'), ' にがてクエスト'),
-    h('ul', { class: 'quest-list' }, weak.map((w) => h('li', { class: 'quest-row' },
-      h('span', { class: 'q-ic' }, icon('target')),
-      h('span', { class: 'q-main' }, h('b', {}, w.topic), h('small', {}, `${w.subject}・ぜんもん正解 ${w.clears || 0} / 2`)),
-      h('button', { class: 'q-go', onclick: (e) => startWeak(p, w, { gain, render }, e.currentTarget) }, 'やってみる')))));
 }
 
 // 実力テストの点数（入れるとボーナス。にがては「勉強する」に出る）
@@ -1080,6 +1161,10 @@ function renderSettings(p) {
     } },
     h('h3', {}, 'じぶん'),
     h('label', {}, 'なまえ', name),
+    h('div', { class: 'avatar-row' },
+      h('span', {}, 'まちの 女の子', h('b', {}, hasAvatarName(p) ? avatarName(p) : 'まだ なまえが ないよ')),
+      h('button', { class: 'btn small', type: 'button', onclick: () => { show('home'); worldLoaded.then(() => openAvatarNaming(p, { world, onDone: () => render() })); } }, hasAvatarName(p) ? 'かえる' : 'つける'),
+      h('button', { class: 'btn small', type: 'button', onclick: () => bonusDeps.dressup(p) }, 'きせかえ')),
     h('label', {}, '学年', grade),
     pin.el,
     h('button', { class: 'btn primary', type: 'submit' }, 'ほぞん')),
@@ -1115,7 +1200,7 @@ function renderSettings(p) {
     h('div', { class: 'card form' },
       h('h3', {}, 'つかう人をかえる'),
       h('ul', { class: 'people' }, s.profiles.map((x) => h('li', {},
-        h('button', { class: `btn ${x.id === p.id ? 'primary' : ''}`, onclick: async () => { if (x.id === p.id || await askPin(x)) { switchProfile(x.id); show('home'); resumeIfRunning(currentProfile(), timerDeps); } } },
+        h('button', { class: `btn ${x.id === p.id ? 'primary' : ''}`, onclick: async () => { if (x.id === p.id || await askPin(x)) { switchProfile(x.id); show('home'); resumeIfRunning(currentProfile(), timerDeps); setTimeout(() => startHome(currentProfile()), 500); } } },
           `${x.name}（${gradeLabel(x)}） `, icon('sprout'), `${x.points}`, x.pinHash ? icon('lock') : null),
       ))),
       h('details', {}, h('summary', {}, 'あたらしく ついか'), profileForm('きょうだいも ここで ついかできます。', 'ついか')),
@@ -1125,9 +1210,35 @@ function renderSettings(p) {
   );
 }
 
-function runTutorial(p) {
+// 町を ひらいたとき: 女の子に 名前が まだ なければ つける → チュートリアルが まだなら つづけて
+let namingLater = false;   // 「あとで」を おしたら、この回は もう 出さない
+let homePending = null;    // ほかの画面・シートで 出せなかったとき、ホームに もどったら もういちど
+function retryHome() {
+  const p = currentProfile();
+  if (!homePending || !p || p.id !== homePending) return;
+  homePending = null;
+  setTimeout(() => startHome(currentProfile()), 300);
+}
+function startHome(p) {
   if (!p) return;
-  startTutorial({ show, onDone: () => { updateProfile(p, { tutorialDone: true }); render(); } });
+  // 名前 → チュートリアル → 教科の たまごを もらう（はじまりの島に いるとき）
+  const eggsStep = () => worldLoaded.then(() => {
+    if (currentProfile() !== p || hasEggs(p) || !world?.eggs || currentIslandId(p) !== START_ISLE) return;
+    if (tab !== 'home' || document.body.classList.contains('running') || document.querySelector('.tour, .sheet, .avatar-name, .egg-intro')) { homePending = p.id; return; }
+    offerEggs(p, () => render());
+  });
+  const tutorial = () => { if (!p.tutorialDone && currentProfile() === p) runTutorial(p, eggsStep); else eggsStep(); };
+  if (hasAvatarName(p) || namingLater) { tutorial(); return; }
+  worldLoaded.then(() => {
+    if (currentProfile() !== p) return;
+    if (tab !== 'home' || document.body.classList.contains('running') || document.querySelector('.tour, .sheet, .avatar-name')) { homePending = p.id; return; }
+    openAvatarNaming(p, { world, onDone: (named) => { if (!named) namingLater = true; render(); setTimeout(tutorial, 300); } });
+  });
+}
+
+function runTutorial(p, then) {
+  if (!p) return;
+  startTutorial({ show, who: hasAvatarName(p) ? avatarName(p) : '女の子', onDone: () => { updateProfile(p, { tutorialDone: true }); render(); if (then) setTimeout(then, 500); } });
 }
 
 render();
@@ -1142,8 +1253,8 @@ if (startTab) { history.replaceState(null, '', location.pathname); if (getState(
 initBack({ tab: () => tab, goHome: () => show('home'), menuBtn });   // スマホの戻るボタン
 restoreTimers(getState().profiles);
 resumeIfRunning(currentProfile(), timerDeps);
-if (currentProfile() && !currentProfile().tutorialDone) setTimeout(() => runTutorial(currentProfile()), 1200);
-// 小6は ひらくたびに「きょうの1もん」（js/daily1.js）。起動画面が 消えたら すぐ出す（3Dの草原は その うらで 読みこむ）
+if (currentProfile()) setTimeout(() => startHome(currentProfile()), 1200);
+// アプリに もどってきたときも、1時間 あいていて まだなら「きょうの1もん」
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   const p = currentProfile();

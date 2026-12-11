@@ -6,11 +6,14 @@
 // - 20分ごとに休けいの声かけ（時間は 20・40・60分）。1回は最大90分
 // - ひよこマーク: しつもん・れんしゅう もんだい・20分クイズチャレンジ（js/challenge.js）
 // - 記録はあとから種類・教科・時間を直せる（ポイントも合わせて直る）
+// - タイマーを うっかり 消したときは「あとから たす」で きょう・きのうの 分を 入れられる（1日 90分まで。2026-11-17）
+// - 「やめる」は 確かめの 画面を 出す。いちばん 目立つのは「◯分 記録して おわる」（けすのは 小さく）
 import { h, toast } from './ui.js';
 import { today, toISO, save, currentProfile } from './store.js';
 import { subjectNames, subjectColor, editSubjectsLink } from './subjects.js';
 import * as bgm from './bgm.js';
 import { openPiyo, piyoButton } from './challenge.js';
+import { studyButton } from './study.js';
 import { icon } from './icons.js';
 
 export const KINDS = [
@@ -80,6 +83,34 @@ export function restoreTimers(profiles) {
 export function matchRuns(profiles) { (profiles || []).forEach(keepRun); }
 
 export function sessions(p) { if (!p.sessions) p.sessions = []; return p.sessions; }
+
+// ---- あとから たす（タイマーを うっかり 消したとき） --------------------------------
+// - えらべる 日は きょう と きのう だけ。1回 90分まで、あとから たすのは 1日 90分まで（タイマー1回ぶん）
+// - 1分 = 1ポイント（やりきりの +10 は なし）。記録・グラフ・「30分」「今週120分」の お題・たまごには タイマーと 同じに 数える
+// - 記録に manual: true を つけて「あとから」と 出す（おうちの人が 見て わかるように）
+// - 🔥の 勉強した日は えらんだ 日に つける（きのうの 分なら きのう。2026-11-17 自動レビューの 指摘）
+export const MANUAL_DAY_MAX = 90;
+const dayIso = (now, back = 0) => { const d = new Date(now); return toISO(new Date(d.getFullYear(), d.getMonth(), d.getDate() - back)); };
+export const manualOn = (p, iso) => sessions(p).filter((s) => s.manual && s.date === iso).reduce((n, s) => n + s.minutes, 0);
+// その日に あと 何分 たせるか（1回の 上限 90分も ふくめて）
+export function manualRoom(p, iso, now = Date.now()) {
+  if (iso !== dayIso(now) && iso !== dayIso(now, 1)) return 0;
+  return Math.max(0, Math.min(MAX_MIN, MANUAL_DAY_MAX - manualOn(p, iso)));
+}
+// 記録を 1つ ふやして かえす（ポイントは よぶ がわで）。たせないときは null
+export function addManual(p, { date, minutes, kind, subject }, now = Date.now()) {
+  const room = manualRoom(p, date, now);
+  const m = Math.min(room, Math.round(Number(minutes) || 0));
+  if (m < 1 || !subject) return null;
+  // おわりの 時刻: きょうは いま、きのうは 夜の 8時（たまごの 数え方で つかう）
+  const [y, mo, d] = date.split('-').map(Number);
+  const end = date === dayIso(now) ? now : new Date(y, mo - 1, d, 20).getTime();
+  const s = { id: uid(), date, start: end - m * 60000, minutes: m, kind: kind || 'self', subject, points: m, manual: true };
+  sessions(p).push(s);
+  // 勉強した日（🔥 れんぞく日数）は えらんだ 日に つける（きのうの 分で きょうを つけない）
+  p.activeDays = { ...(p.activeDays || {}), [date]: true };
+  return s;
+}
 export function minutesOn(p, iso) { return sessions(p).filter((s) => s.date === iso).reduce((n, s) => n + s.minutes, 0); }
 
 // ---- タイマーのタブ ------------------------------------------------------------
@@ -97,7 +128,7 @@ export function renderTimerTab(panel, p, deps) {
   const set = (k, v) => { pf[k] = v; save(); rerender(); };
 
   const bgmName = h('span', { class: 'bgm-name' }, '…');
-  bgm.listTracks().then((ts) => { bgmName.textContent = (ts.find((t) => t.id === bgm.selectedId()) || ts[0]).name; });
+  bgm.listTracks().then((ts) => { bgmName.textContent = bgm.summary(ts); });
 
   deps.fill(panel,
     h('div', { class: 'card stat3' },
@@ -120,7 +151,9 @@ export function renderTimerTab(panel, p, deps) {
         h('button', { class: 'link', onclick: () => openBgmPicker(rerender) }, 'えらぶ')),
       h('div', { class: 'start-row' },
         h('button', { class: 'btn primary start', onclick: () => startTimer(p, {}, deps) }, icon('play'), ' スタート'),
-        piyoButton(p, deps, { subject: pf.subject }))),
+        piyoButton(p, deps, { subject: pf.subject })),
+      // タイマーを セットしたら つぎは「何を やろう？」→ ここから すぐ（2026-11-15）
+      studyButton(p, deps, { small: true })),
 
     weekChart(p, wk),
     todayList(p, deps, rerender),
@@ -154,18 +187,25 @@ function weekChart(p, wk) {
 }
 
 function todayList(p, deps, rerender) {
-  const list = sessions(p).filter((s) => s.date === today());
-  if (!list.length) return h('p', { class: 'empty' }, 'きょうの記録は まだないよ');
+  const t = today();
+  const yday = dayIso(Date.now(), 1);
+  // きょうの 記録と、きのう あとから たした 記録（まちがえたら なおせるように）
+  const list = sessions(p).filter((s) => s.date === t || (s.manual && s.date === yday));
   return h('div', { class: 'card records' },
-    h('p', { class: 'label' }, 'きょうの記録'),
-    h('ul', {}, list.slice().reverse().map((s) => recordRow(p, s, deps, rerender))));
+    h('div', { class: 'label-row' },
+      h('p', { class: 'label' }, 'きょうの記録'),
+      h('button', { class: 'link add-time', onclick: () => openAddTime(p, deps, deps.render) }, icon('plus'), ' あとから たす')),
+    list.length
+      ? h('ul', {}, list.slice().sort((a, b) => (b.start || 0) - (a.start || 0)).map((s) => recordRow(p, s, deps, rerender)))
+      : h('p', { class: 'empty' }, 'きょうの記録は まだないよ'));
 }
 
 function recordRow(p, s, deps, rerender) {
   const k = kindOf(s.kind);
   const row = h('li', { class: 'rec' },
     h('i', { class: 'dot', style: `background:${subjectColor(p, s.subject)}` }),
-    h('span', { class: 'what' }, icon(k.ic), ` ${k.label}・${s.subject}`),
+    h('span', { class: 'what' }, icon(k.ic), ` ${k.label}・${s.subject}`,
+      s.manual ? h('small', { class: 'rec-tag' }, s.date === today() ? 'あとから' : 'きのう・あとから') : null),
     h('b', {}, `${s.minutes}分`),
     h('button', { class: 'link', onclick: () => row.replaceWith(editRow(p, s, deps, rerender)) }, 'なおす'));
   return row;
@@ -176,12 +216,14 @@ function editRow(p, s, deps, rerender) {
   kind.value = s.kind;
   const subject = h('select', {}, [...new Set([...subjectNames(p), s.subject])].map((x) => h('option', { value: x }, x)));
   subject.value = s.subject;
-  const minutes = h('input', { type: 'number', min: 1, max: MAX_MIN, value: s.minutes, inputmode: 'numeric' });
+  // あとから たした 記録は、なおしても 1日 90分の わくを こえない
+  const max = s.manual ? Math.max(1, Math.min(MAX_MIN, s.minutes + MANUAL_DAY_MAX - manualOn(p, s.date))) : MAX_MIN;
+  const minutes = h('input', { type: 'number', min: 1, max, value: s.minutes, inputmode: 'numeric' });
   return h('li', { class: 'rec edit' },
     h('div', { class: 'row' }, kind, subject, h('label', { class: 'min-in' }, minutes, '分')),
     h('div', { class: 'row' },
       h('button', { class: 'btn small primary', onclick: () => {
-        const m = Math.max(1, Math.min(MAX_MIN, Math.round(Number(minutes.value) || s.minutes)));
+        const m = Math.max(1, Math.min(max, Math.round(Number(minutes.value) || s.minutes)));
         const delta = m - s.minutes;
         Object.assign(s, { kind: kind.value, subject: subject.value, minutes: m, points: s.points + delta });
         if (delta) deps.addPoints(p, delta, 'タイマーの記録をなおした');
@@ -197,12 +239,65 @@ function editRow(p, s, deps, rerender) {
       })));
 }
 
+// ---- あとから たす シート ----------------------------------------------------------
+
+const QUICK_MIN = [10, 20, 30, 60];
+export function openAddTime(p, deps, onDone) {
+  document.querySelector('.sheet.add-time-sheet')?.remove();
+  const pf = prefs(p);
+  const now = Date.now();
+  const days = [['きょう', dayIso(now)], ['きのう', dayIso(now, 1)]];
+  const st = { date: days[0][1], kind: pf.kind, subject: pf.subject, minutes: 20 };
+  const close = () => sheet.remove();
+  const card = h('div', { class: 'sheet-card add-time-card' });
+  const sheet = h('div', { class: 'sheet add-time-sheet', onclick: (e) => { if (e.target === sheet) close(); } }, card);
+  const chip = (on, label, onclick, color) => h('button', { type: 'button', class: `pick ${on ? 'on' : ''}`, onclick, style: color ? `--c:${color}` : null }, label);
+  const set = (k, v) => { st[k] = v; paint(); };
+
+  function paint() {
+    const room = manualRoom(p, st.date);
+    st.minutes = Math.max(room ? 1 : 0, Math.min(room, st.minutes));
+    const step = (d) => set('minutes', Math.max(1, Math.min(room, (d > 0 ? Math.floor(st.minutes / 5) * 5 : Math.ceil(st.minutes / 5) * 5) + d)));
+    card.replaceChildren(...[
+      h('p', { class: 'sheet-title' }, icon('clock-3'), ' 勉強した 時間を たす'),
+      h('p', { class: 'sheet-sub' }, 'タイマーが きえちゃった ときに'),
+      h('div', { class: 'seg' }, days.map(([label, iso]) => h('button', { type: 'button', class: st.date === iso ? 'on' : '', onclick: () => set('date', iso) }, label))),
+      h('div', { class: 'picks kinds' }, kindsFor(p).map((k) => chip(st.kind === k.id, [icon(k.ic), ` ${k.label}`], () => set('kind', k.id)))),
+      h('div', { class: 'picks subjects' }, subjectNames(p).map((x) => chip(st.subject === x, x, () => set('subject', x), subjectColor(p, x)))),
+      room ? [
+        h('div', { class: 'min-step' },
+          h('button', { type: 'button', class: 'round', 'aria-label': '5分 へらす', disabled: st.minutes <= 1 || null, onclick: () => step(-5) }, icon('minus')),
+          h('p', { class: 'big-num' }, `${st.minutes}`, h('small', {}, '分')),
+          h('button', { type: 'button', class: 'round', 'aria-label': '5分 ふやす', disabled: st.minutes >= room || null, onclick: () => step(5) }, icon('plus'))),
+        h('div', { class: 'picks times' }, QUICK_MIN.filter((m) => m <= room).map((m) => chip(st.minutes === m, `${m}分`, () => set('minutes', m)))),
+        h('button', { type: 'button', class: 'btn primary', onclick: () => {
+          const s = addManual(p, st);
+          if (!s) return;
+          if (st.kind !== pf.kind || st.subject !== pf.subject) Object.assign(pf, { kind: st.kind, subject: st.subject });
+          const when = s.date === dayIso(Date.now()) ? '' : 'きのう ';
+          deps.gain(p, s.points, `あとから たした ${when}${s.minutes}分（${s.subject}）`, { study: false });
+          save();
+          close();
+          onDone?.();
+        } }, icon('plus'), ` たす `, icon('sprout'), `+${st.minutes}`),
+        h('small', { class: 'add-time-note' }, `あとから たせるのは 1日 ${MANUAL_DAY_MAX}分まで`),
+      ] : h('p', { class: 'empty' }, `${days.find(([, iso]) => iso === st.date)[0]}の ぶんは もう たせないよ（1日 ${MANUAL_DAY_MAX}分まで）`),
+      h('button', { type: 'button', class: 'link', onclick: close }, 'やめる')].flat().filter(Boolean));
+  }
+  paint();
+  document.body.append(sheet);
+}
+
 // ---- BGM をえらぶ --------------------------------------------------------------
+
+// プレイリストの 名前入力（null | 'new' | 'rename'）と、けす ボタンの 2回おし確認
+let bgmListEdit = null;
+let bgmListDel = null;
 
 // live: タイマー中にひらく。曲をえらんでも とまらず、そのまま ながれる
 async function openBgmPicker(onClose, live = false) {
   const tracks = await bgm.listTracks();
-  const close = () => { if (!live) bgm.stop(); sheet.remove(); onClose?.(); };
+  const close = () => { bgmListEdit = null; bgmListDel = null; if (!live) bgm.stop(); sheet.remove(); onClose?.(); };
   const status = h('p', { class: 'sheet-sub' }, '');
   const fileIn = h('input', { type: 'file', accept: 'audio/*,video/*,.m4a,.mp3,.aac,.wav,.ogg,.mp4,.mov', hidden: true, onchange: async () => {
     const f = fileIn.files[0]; if (!f) return;
@@ -214,46 +309,131 @@ async function openBgmPicker(onClose, live = false) {
     status.textContent = '読みこみ中…';
     try { const n = await bgm.importLibrary(f); status.textContent = `${n}曲 入れたよ`; close(); openBgmPicker(onClose, live); } catch (e) { status.textContent = '読めなかった…前のタイマーの「書き出し」ファイルを選んでね'; }
   } });
-  const again = () => {
-    if (live) { if (bgm.isPlaying()) bgm.play().catch(() => {}); } else bgm.stop();
-    sheet.remove(); openBgmPicker(onClose, live);
-  };
+  const reopen = () => { sheet.remove(); openBgmPicker(onClose, live); };
   const list = bgm.playlist();
-  const byId = new Map(tracks.map((t) => [t.id, t]));
-  const modes = [['one', '1きょく', 'repeat-1'], ['all', 'じゅんばん', 'repeat'], ['shuffle', 'シャッフル', 'shuffle']];
-  const listBox = h('div', { class: 'bgm-list' },
-    h('p', { class: 'label' }, icon('list-music'), ' プレイリスト（ながく きく・くりかえし）'),
-    list.length ? [
-      h('label', { class: 'bgm-use' }, h('input', { type: 'checkbox', checked: bgm.useList() || null, onchange: (e) => { bgm.setUseList(e.target.checked); if (live && e.target.checked) bgm.play().catch(() => {}); again(); } }), ' リストで ながす'),
-      h('div', { class: 'bgm-modes' }, modes.map(([m, label, ic]) => h('button', { type: 'button', class: `bgm-mode ${bgm.mode() === m ? 'on' : ''}`, onclick: () => { bgm.setMode(m); again(); } }, icon(ic), h('span', {}, label)))),
-      h('ol', { class: 'bgm-order' }, list.filter((id) => byId.has(id)).map((id, i, a) => h('li', {},
-        h('span', { class: 'bgm-n' }, `${i + 1}`), h('span', { class: 'bgm-t' }, byId.get(id).name),
-        h('button', { type: 'button', 'aria-label': 'うえへ', disabled: i === 0 || null, onclick: () => { bgm.movePlaylist(id, -1); again(); } }, icon('chevron-up')),
-        h('button', { type: 'button', 'aria-label': 'したへ', disabled: i === a.length - 1 || null, onclick: () => { bgm.movePlaylist(id, 1); again(); } }, icon('chevron-down')),
-        h('button', { type: 'button', 'aria-label': 'リストから はずす', onclick: () => { bgm.togglePlaylist(id); again(); } }, icon('x')))))]
-      : h('p', { class: 'sheet-sub' }, '曲の「＋」を おすと、リストに入るよ'));
+  const style = bgm.playStyle();
   const sel = bgm.selectedId();
+  const byId = new Map(tracks.map((t) => [t.id, t]));
+  const inList = list.filter((id) => byId.has(id));
+
+  // ① ながしかた（大きな3つのボタン）
+  const styles = [
+    ['one', '1きょくだけ', 'repeat-1', '1曲を くりかえす'],
+    ['all', 'じゅんばん', 'repeat', 'じゅんに ながす'],
+    ['shuffle', 'シャッフル', 'shuffle', 'ランダムに'],
+  ];
+  const pickStyle = (m) => {
+    bgm.setPlayStyle(m, tracks.map((t) => t.id));
+    if (live && bgm.isPlaying()) bgm.play().catch(() => {});
+    reopen();
+  };
+  const styleBox = h('div', { class: 'bgm-step' },
+    h('p', { class: 'bgm-step-title' }, h('span', { class: 'bgm-num' }, '1'), ' ながしかたを えらぶ'),
+    h('div', { class: 'bgm-modes' }, styles.map(([m, label, ic, sub]) => h('button', { type: 'button', class: `bgm-mode ${style === m ? 'on' : ''}`, 'aria-pressed': style === m ? 'true' : 'false', onclick: () => pickStyle(m) },
+      icon(ic), h('b', {}, label), h('small', {}, sub)))));
+
+  // ② 曲をえらぶ
+  // ② プレイリストを えらぶ（じゅんばん・シャッフルの とき）。名前を つけて いくつでも 作れる
+  const listName = bgm.activeListName();
+  const editBox = () => {
+    const isNew = bgmListEdit === 'new';
+    const input = h('input', { type: 'text', class: 'bgm-name-in', maxlength: 16, placeholder: 'なまえ（れい：しゅうちゅう）', value: isNew ? '' : listName });
+    const done = () => {
+      const name = input.value.trim();
+      if (!name) { input.focus(); return; }
+      if (isNew) bgm.createList(name); else bgm.renameList(bgm.activeListId(), name);
+      bgmListEdit = null; reopen();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(); });
+    setTimeout(() => input.focus(), 50);
+    return h('div', { class: 'bgm-edit' },
+      h('p', { class: 'label' }, isNew ? 'あたらしい プレイリストの なまえ' : 'プレイリストの なまえを かえる'),
+      input,
+      h('div', { class: 'row' },
+        h('button', { type: 'button', class: 'btn small', onclick: () => { bgmListEdit = null; reopen(); } }, 'やめる'),
+        h('button', { type: 'button', class: 'btn small primary', onclick: done }, isNew ? 'つくる' : 'かえる')));
+  };
+  const pls = bgm.playlists();
+  const curList = bgm.activeListId();
+  const pickList = (id) => {
+    bgm.selectList(id);
+    if (live && bgm.isPlaying()) bgm.play().catch(() => {});
+    reopen();
+  };
+  const listStep = style === 'one' ? null : h('div', { class: 'bgm-step' },
+    h('p', { class: 'bgm-step-title' }, h('span', { class: 'bgm-num' }, '2'), ' プレイリストを えらぶ'),
+    h('div', { class: 'bgm-lists' },
+      pls.map((l) => h('button', { type: 'button', class: `bgm-pl ${l.id === curList ? 'on' : ''}`, 'aria-pressed': l.id === curList ? 'true' : 'false', onclick: () => pickList(l.id) },
+        icon('list-music'), h('b', {}, l.name), h('small', {}, `${l.count}きょく`))),
+      bgm.canAddList() ? h('button', { type: 'button', class: 'bgm-pl add', onclick: () => { bgmListEdit = 'new'; reopen(); } }, icon('plus'), h('b', {}, 'つくる')) : null),
+    bgmListEdit ? editBox() : h('div', { class: 'bgm-pl-tools' },
+      h('button', { type: 'button', class: 'link', onclick: () => { bgmListEdit = 'rename'; reopen(); } }, icon('pencil'), ' なまえを かえる'),
+      pls.length > 1 ? h('button', { type: 'button', class: 'link danger', onclick: () => {
+        if (bgmListDel !== curList) { bgmListDel = curList; status.textContent = `もう一回 おすと「${listName}」を けすよ`; return; }
+        bgmListDel = null; bgm.deleteList(curList);
+        if (live && bgm.isPlaying()) bgm.play().catch(() => {});
+        reopen();
+      } }, icon('x'), ' このリストを けす') : null));
+
+  // ③ 曲を えらぶ
+  const hint = style === 'one'
+    ? 'ながしたい曲を 1つ タップしてね'
+    : `「${listName}」に 入れる曲に ✓ をつけてね（いま ${inList.length}きょく）`;
+  const warn = style === 'one' ? null
+    : !inList.length ? h('p', { class: 'bgm-warn' }, 'まだ 曲が 入っていないよ。✓ をつけてね')
+      : style === 'shuffle' && inList.length < 2 ? h('p', { class: 'bgm-warn' }, '2きょく いじょう ✓ をつけると、まざって ながれるよ') : null;
+  const tapSong = (t) => {
+    if (style === 'one') {
+      bgm.setSelected(t.id);
+      if (live) bgm.play(t.id).catch(() => {});
+      reopen();
+      return;
+    }
+    bgm.togglePlaylist(t.id);
+    // 0〜1曲の あいだを 行き来すると、ながす曲や くりかえし方が かわるので かけなおす
+    const after = bgm.playlist().filter((id) => byId.has(id)).length;
+    if (live && bgm.isPlaying() && (inList.length < 2 || after < 2)) bgm.play().catch(() => {});
+    reopen();
+  };
   const groups = [['standard', 'いつものBGM'], ['old', '前のタイマーの曲'], ['own', 'とりこんだ曲']];
+  const songRows = groups.map(([from, label]) => {
+    const ts = tracks.filter((t) => t.from === from);
+    if (!ts.length) return null;
+    return h('div', { class: 'bgm-group' }, h('p', { class: 'label' }, label), ts.map((t) => {
+      const on = style === 'one' ? t.id === sel : list.includes(t.id);
+      return h('div', { class: `bgm-item ${on ? 'on' : ''}` },
+        h('button', { class: 'play', 'aria-label': 'ためしに きく', onclick: () => { bgm.play(t.id).catch(() => { status.textContent = 'ならせなかった…'; }); } }, icon('play')),
+        h('button', { class: 'name', 'aria-pressed': on ? 'true' : 'false', onclick: () => tapSong(t) },
+          h('span', { class: `bgm-mark ${style === 'one' ? 'radio' : 'box'} ${on ? 'on' : ''}` }, on ? icon('check') : null),
+          t.kind === 'video' ? icon('film') : null, ` ${t.name}`),
+        t.from === 'own' ? h('button', { class: 'link', onclick: async () => { await bgm.removeTrack(t.id); reopen(); } }, 'けす') : null);
+    }));
+  });
+  // じゅんばんの ときだけ、ながれる じゅんを 入れかえられる
+  const order = style === 'all' && inList.length > 1 ? h('div', { class: 'bgm-list' },
+    h('p', { class: 'label' }, icon('list-music'), ' ながれる じゅんばん'),
+    h('ol', { class: 'bgm-order' }, inList.map((id, i, a) => h('li', {},
+      h('span', { class: 'bgm-n' }, `${i + 1}`), h('span', { class: 'bgm-t' }, byId.get(id).name),
+      h('button', { type: 'button', 'aria-label': 'うえへ', disabled: i === 0 || null, onclick: () => { bgm.movePlaylist(id, -1); reopen(); } }, icon('chevron-up')),
+      h('button', { type: 'button', 'aria-label': 'したへ', disabled: i === a.length - 1 || null, onclick: () => { bgm.movePlaylist(id, 1); reopen(); } }, icon('chevron-down')))))) : null;
+  const songBox = h('div', { class: 'bgm-step' },
+    h('p', { class: 'bgm-step-title' }, h('span', { class: 'bgm-num' }, style === 'one' ? '2' : '3'), ' 曲を えらぶ'),
+    h('p', { class: 'sheet-sub bgm-hint' }, hint), warn, songRows, order);
+
   const sheet = h('div', { class: live ? 'sheet bgm-live' : 'sheet', onclick: (e) => { if (e.target === sheet) close(); } },
     h('div', { class: 'sheet-card bgm-card' },
-      h('p', { class: 'sheet-title' }, icon('music-2'), ' BGM'),
-      listBox,
-      groups.map(([from, label]) => {
-        const ts = tracks.filter((t) => t.from === from);
-        if (!ts.length) return null;
-        return h('div', { class: 'bgm-group' }, h('p', { class: 'label' }, label), ts.map((t) => h('div', { class: `bgm-item ${t.id === sel ? 'on' : ''}` },
-          h('button', { class: 'play', 'aria-label': 'ためしにきく', onclick: () => { bgm.play(t.id).catch(() => { status.textContent = 'ならせなかった…'; }); } }, icon('play')),
-          h('button', { class: 'name', onclick: () => { bgm.setSelected(t.id); if (live) { bgm.setUseList(false); bgm.play(t.id).catch(() => {}); } close(); } }, t.kind === 'video' ? icon('film') : null, ` ${t.name}`),
-          h('button', { class: `add ${list.includes(t.id) ? 'on' : ''}`, 'aria-label': list.includes(t.id) ? 'リストから はずす' : 'リストに入れる', onclick: () => { bgm.togglePlaylist(t.id); again(); } }, icon(list.includes(t.id) ? 'list-music' : 'plus')),
-          t.id === sel ? h('span', { class: 'check' }, icon('check')) : null,
-          t.from === 'own' ? h('button', { class: 'link', onclick: async () => { await bgm.removeTrack(t.id); close(); openBgmPicker(onClose, live); } }, 'けす') : null)));
-      }),
+      h('p', { class: 'sheet-title' }, icon('music-2'), ' おんがく（BGM）'),
+      styleBox,
+      listStep,
+      songBox,
+      status,
       live ? h('button', { class: 'btn small', onclick: () => { bgm.stop(); close(); } }, icon('volume-x'), ' おんがくを とめる') : null,
       h('label', { class: 'vol' }, '音の大きさ', h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: bgm.volume(), oninput: (e) => bgm.setVolume(Number(e.target.value)) })),
-      h('div', { class: 'row' },
-        h('button', { class: 'btn small', onclick: () => fileIn.click() }, '＋ 曲や動画から入れる'),
-        h('button', { class: 'btn small', onclick: () => libIn.click() }, '前のタイマーの書き出し')),
-      fileIn, libIn, status,
+      h('details', { class: 'bgm-more' }, h('summary', {}, '曲を ふやす（おうちの人と）'),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn small', onclick: () => fileIn.click() }, '＋ 曲や動画から入れる'),
+          h('button', { class: 'btn small', onclick: () => libIn.click() }, '前のタイマーの書き出し'))),
+      fileIn, libIn,
       h('button', { class: 'btn primary', onclick: close }, 'とじる')));
   document.body.append(sheet);
 }
@@ -335,9 +515,10 @@ function openRunning(p, deps) {
       t.stepLabel ? h('p', { class: 'step-label' }, t.stepLabel) : null,
       h('div', { class: 'clock' }, svg, h('div', { class: 'face' }, time, sub)),
       h('div', { class: 'study-pic' }, h('img', { src: 'assets/icons/icon-192.png', alt: '' }), cheer),
+      studyButton(p, deps, { fromTimer: true, small: true }),
       h('div', { class: 'pts' }, h('span', {}, icon('sprout'), ' かくとくポイント'), ptsText, h('div', { class: 'pts-bar' }, ptsBar)),
       h('div', { class: 'timer-btns' }, pauseBtn, doneBtn),
-      h('button', { class: 'link reset' }, 'やめる（記録しない）')));
+      h('button', { class: 'link reset' }, 'とちゅうで やめる')));
   document.body.append(layer);
 
   // 右上の♪：曲やプレイリストをえらびなおせる（えらぶと そのまま ながれる）
@@ -349,12 +530,24 @@ function openRunning(p, deps) {
     save(); keepRun(p); tick();
   });
   doneBtn.addEventListener('click', () => finish(false));
-  let armed = false;
-  const reset = layer.querySelector('.reset');
-  reset.addEventListener('click', () => {
-    if (!armed) { armed = true; reset.textContent = 'ほんとうに やめる？（もう1回おす）'; setTimeout(() => { armed = false; reset.textContent = 'やめる（記録しない）'; }, 3000); return; }
-    ended = true; stopAll(); p.timer = null; save(); keepRun(p); deps.render();
-  });
+  // やめる: すぐ けさずに 確かめる。いちばん 大きいのは「記録して おわる」（うっかり 消さないように。2026-11-17）
+  layer.querySelector('.reset').addEventListener('click', askStop);
+  function askStop() {
+    document.querySelector('.timer-stop')?.remove();
+    const cap = t.mode === 'focus' && t.planned ? Math.min(MAX_MIN, t.planned) : MAX_MIN;
+    const min = Math.min(cap, Math.floor(elapsedSec() / 60));
+    const off = () => card.remove();
+    const card = h('div', { class: 'sheet timer-stop', onclick: (e) => { if (e.target === card) off(); } }, h('div', { class: 'sheet-card' },
+      h('p', { class: 'sheet-title' }, 'タイマーを とめる？'),
+      h('p', { class: 'sheet-sub' }, min >= 1 ? `いま ${min}分 がんばったよ` : 'まだ 1分に なっていないよ'),
+      min >= 1 ? h('button', { class: 'btn primary', onclick: () => { off(); finish(false); } }, icon('check'), ` ${min}分 記録して おわる`) : null,
+      h('button', { class: 'btn', onclick: off }, icon('play'), ' つづける'),
+      h('button', { class: 'link danger', onclick: () => {
+        off(); ended = true; stopAll(); p.timer = null; save(); keepRun(p); deps.render();
+        toast(min >= 1 ? '記録しないで やめたよ（「あとから たす」で 入れられるよ）' : 'やめたよ', 3200);
+      } }, '記録しないで けす')));
+    document.body.append(card);
+  }
 
   let timerId = 0;
   let breakShown = false;
@@ -402,7 +595,7 @@ function openRunning(p, deps) {
 
   // うらに回る・とじるときにも 写しを書く
   const keepNow = () => { if (!ended) keepRun(p); };
-  function stopAll() { clearInterval(timerId); document.removeEventListener('visibilitychange', tick); window.removeEventListener('pagehide', keepNow); bgm.stop(); document.querySelectorAll('.bgm-live').forEach((el) => el.remove()); layer.remove(); }
+  function stopAll() { document.querySelector('.timer-stop')?.remove(); clearInterval(timerId); document.removeEventListener('visibilitychange', tick); window.removeEventListener('pagehide', keepNow); bgm.stop(); document.querySelectorAll('.bgm-live').forEach((el) => el.remove()); layer.remove(); }
 
   function finish(completed) {
     if (ended) return;

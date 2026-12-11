@@ -41,10 +41,10 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const metas = (p) => (Array.isArray(p.photos) ? p.photos : (p.photos = []));
 
 // 1まい入れる。folder は テスト予定の id か OTHER
-export async function addPhoto(p, { dataUrl, folder = OTHER, subject = '', label = '' }) {
+export async function addPhoto(p, { dataUrl, folder = OTHER, subject = '', label = '', extra = null }) {
   const id = uid();
   await tx('readwrite', (s) => s.put({ id, data: dataUrl }));
-  metas(p).push({ id, folder, subject, name: label, takenAt: new Date().toISOString() });
+  metas(p).push({ ...(extra || {}), id, folder, subject, name: label, takenAt: new Date().toISOString() });
   save();
   return id;
 }
@@ -61,6 +61,18 @@ export async function removePhoto(p, id) {
   await tx('readwrite', (s) => s.delete(id));
   p.photos = metas(p).filter((m) => m.id !== id);
   save();
+}
+// スマホの 写真に ほぞん（シェアが つかえれば それ。なければ ダウンロード）。町の カメラ・アルバムで つかう
+export async function keepOnDevice(m, dataUrl) {
+  const name = `machi-${String(m.takenAt || '').slice(0, 10) || 'photo'}.jpg`;
+  try {
+    const blob = await (await fetch(dataUrl)).blob();
+    const file = new File([blob], name, { type: 'image/jpeg' });
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+    const a = h('a', { href: URL.createObjectURL(blob), download: name });
+    document.body.append(a); a.click(); a.remove();
+    toast('ほぞんしたよ');
+  } catch (e) { if (e?.name !== 'AbortError') toast('ほぞん できなかった'); }
 }
 export function movePhoto(p, id, folder) { const m = metas(p).find((x) => x.id === id); if (m) { m.folder = folder; save(); } }
 

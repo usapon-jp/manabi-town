@@ -123,11 +123,11 @@ function bookPool(b, mode = 'pick') {
   if (b.qa) {
     // 教科書の 一問一答（4つから えらぶ。ならびは 問題ごとに かえる）
     if (!bookCache.has(b.id)) {
-      bookCache.set(b.id, b.qa.map(([q, a, wrong, page], k) => {
+      bookCache.set(b.id, b.qa.map(([q, a, wrong, page, explain, imageSrc], k) => {
         const opts = [a, ...wrong];
         const rot = k % opts.length;
         const options = [...opts.slice(rot), ...opts.slice(0, rot)];
-        return { q, options, answer: options.indexOf(a), w: a, s: q, bk: b.id, page };
+        return { q, options, answer: options.indexOf(a), w: a, s: q, bk: b.id, page, explain, imageSrc };
       }));
     }
     return bookCache.get(b.id);
@@ -153,11 +153,41 @@ function bookPool(b, mode = 'pick') {
     // front: 前半（書きとりの ページ）だけ / back: 後半（同音異義語などの ページ）だけ
     const back = (q) => b.choiceFrom && q.page >= b.choiceFrom;
     const use = qs.filter((q) => (mode === 'front' ? !back(q) : mode === 'back' ? back(q) : true));
-    bookCache.set(ck, mixPools(use.filter((q) => !q.pick), use.filter((q) => q.pick)));
+    bookCache.set(ck, mixPools(spreadPages(use.filter((q) => !q.pick)), spreadPages(use.filter((q) => q.pick))));
   }
   return bookCache.get(ck);
 }
+// 似た問題を つづけない（長女 2026-11-15「似たような漢字ばかり出る」）
+// - 前半: 同じ 例文の ペア（抽選／掲示 など）→ 同じ文が 2回 つづいて 見える
+// - 後半: 同じ よみの なかま（合う／会う／遭う など）→ 同じ 3つから えらぶ問題が つづく
+// なかまの 目じるし = 前半は 例文（＿に ことばを 入れた 文）、後半は ページと よみ
+const groupOf = (q) => (q.pick ? `${q.page}:${q.r}` : String(q.s || '').replace('＿', q.w));
+// ページの ならび（よく出る ページが 先）は そのまま、ページの 中では なかまの 1こめを 先に ぜんぶ、つぎに 2こめ…
+function spreadPages(list) {
+  const out = []; let i = 0;
+  while (i < list.length) {
+    let j = i; while (j < list.length && list[j].page === list[i].page) j++;
+    const groups = new Map();
+    list.slice(i, j).forEach((q) => { const g = groupOf(q); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(q); });
+    const gs = [...groups.values()];
+    for (let r = 0; gs.some((g) => g[r]); r++) gs.forEach((g) => { if (g[r]) out.push(g[r]); });
+    i = j;
+  }
+  return out;
+}
+// きょうの 問題の ならびで、同じ なかまが 近くに 来ないように 入れかえる（あいだを GAP こ あける）
+const GAP = 6;
+export function spreadSimilar(list) {
+  const rest = [...list]; const out = [];
+  while (rest.length) {
+    const near = new Set(out.slice(-GAP).map(groupOf));
+    const k = rest.findIndex((q) => !near.has(groupOf(q)));
+    out.push(...rest.splice(k < 0 ? 0 : k, 1));
+  }
+  return out;
+}
 const bookKey = (q) => `${q.w}|${q.s}`;
+const FOCUS_OTHER = 5;   // focus の 本で ほかの ページから 出す 数
 const BOOK_MAX = 999; // テストまでに 全部1周（のこりを 日数で わる・フミオさん 2026-11-09）
 // テストの前の日まで あと何日（きょうも 入れる）
 const bookDaysLeft = (p, b) => Math.max(1, Math.min(...bookTests(p, b).map((i) => daysUntil(i.date))));
@@ -165,6 +195,22 @@ const bookDaysLeft = (p, b) => Math.max(1, Math.min(...bookTests(p, b).map((i) =
 function bookToday(p, x, b, key = today()) {
   const pool = poolOf(p, x);
   const seen = new Set(p.coach?.bookSeen?.[b.id] || []);
+  // focus: いちばん出る 見開き（hot）だけ 毎日 ぜんぶ ＋ ほかの ページから「出そう」を FOCUS_OTHER もん（まだ 出していない ものから）
+  // 1日 約200もんで おわらなかった（フミオさん 2026-11-15「一番ここが出るって問題だけに絞って」）
+  if (b.focus) {
+    const hot = new Set(b.hot || []);
+    const top = pool.filter((q) => hot.has(q.page));
+    if (top.length) {
+      const others = pool.filter((q) => !hot.has(q.page));
+      const fresh = others.filter((q) => !seen.has(bookKey(q)));
+      const src = fresh.length ? fresh : others;
+      const day = Math.floor(Date.parse(`${key}T00:00:00Z`) / 86400000);
+      const n = Math.min(FOCUS_OTHER, src.length);
+      const start = fresh.length ? 0 : (day * n) % Math.max(1, src.length);
+      const pick = Array.from({ length: n }, (_, i) => src[(start + i * Math.max(1, Math.floor(src.length / n))) % src.length]);
+      return spreadSimilar(mixPools(top, [...new Set(pick)]));
+    }
+  }
   const left = pool.filter((q) => !seen.has(bookKey(q)));
   if (left.length) {
     // 前半（書きとり）は のこりの 日数で わって テストまでに 1周（毎日 同じくらいの 数）。
@@ -175,12 +221,12 @@ function bookToday(p, x, b, key = today()) {
     const fr = left.filter((q) => !back(q)); const bk = left.filter(back);
     const nf = Math.ceil(fr.length / days);
     const nb = Math.min(Math.ceil(bk.length / days), fr.length ? Math.ceil(nf / 2) : bk.length);
-    return mixPools(fr.slice(0, nf), bk.slice(0, nb)).slice(0, BOOK_MAX);
+    return spreadSimilar(mixPools(fr.slice(0, nf), bk.slice(0, nb)).slice(0, BOOK_MAX));
   }
   const day = Math.floor(Date.parse(`${key}T00:00:00Z`) / 86400000);
   const n = Math.min(perDayOf(x), pool.length);
   const start = (day * n) % pool.length;
-  return Array.from({ length: n }, (_, i) => pool[(start + i) % pool.length]);
+  return spreadSimilar(Array.from({ length: n }, (_, i) => pool[(start + i) % pool.length]));
 }
 // きょうの もん数（ワークの範囲は 1周の わりふり）
 export function perDayFor(p, x) {
@@ -366,7 +412,11 @@ export function dropKanjiReads(p, qs) {
 
 // 範囲の 一問一答 → 出す 形（漢字の範囲は 書きとりに できれば 書きとり）
 export const rangeQ = (x, q) => ({ ...(isKanjiRange(x) && !q.pick && kanjiWrite(q) || { kind: 'choice', prompt: q.q, options: q.options, answer: q.answer }),
-  subject: x.subject, topic: x.topic, ...(q.bk ? { bk: q.bk, bkey: `${q.w}|${q.s}` } : {}) });
+  subject: x.subject, topic: x.topic, ...(q.explain ? { explain: q.explain } : {}),
+  ...(q.imageSrc ? { imageSrc: q.imageSrc } : {}), ...rangeTag(x, q) });
+// 範囲の 問題の しるし（どの入口で といても 進みに 入れる）。rk: 範囲、rkey: 問題
+const rangeQKey = (q) => (q.bk ? `${q.w}|${q.s}` : String(q.q));
+const rangeTag = (x, q) => ({ rk: poolKey(x), rkey: rangeQKey(q), ...(q.bk ? { bk: q.bk, bkey: `${q.w}|${q.s}` } : {}) });
 
 export function uniqPool(x, pool) {
   if (!isKanjiRange(x)) return pool;
@@ -469,8 +519,28 @@ export const hasPool = (p, x) => poolOf(p, x).length > 0;
 export const rangeFor = (p, core) => (p?.grade === 'adult' ? null : activeExtras(p).find((x) => subjOf(x) === core) || null);
 export async function rangeDrill(p, x, n, seedText) {
   if (!hasPool(p, x)) { toast('ピヨ先生が テスト範囲の問題を 作り中…', 8000); await ensurePool(p, x); }
-  return shuffle(poolOf(p, x), seededRandom(seedText)).slice(0, n)
-    .map((q) => ({ ...rangeQ(x, q), test: true }));
+  const qs = shuffle(poolOf(p, x), seededRandom(seedText)).slice(0, n);
+  return (bookFor(p, x) ? spreadSimilar(qs) : qs).map((q) => ({ ...rangeQ(x, q), test: true }));
+}
+
+// クイズチャレンジ（えらぶ問題だけ）の 漢字。テスト範囲が あれば 範囲から（長女 2026-11-15「矛盾とかが やたら出る」
+// ＝中学の 学年の漢字 24こから 毎回 出していた）。ワークの 書きとりの ことばは「どの 漢字？」の 3つから えらぶに する
+export function rangeChoices(p, x, n, seedText) {
+  const rand = seededRandom(seedText);
+  const pool = poolOf(p, x);
+  // 漢字の 書きとりを えらぶ形に するのは 漢字の範囲だけ（地理・歴史の 教科書の 一問一答も bk を もつので そのまま出す）
+  const kanji = isKanjiRange(x);
+  const front = kanji ? pool.filter((q) => q.bk && !q.pick) : [];
+  const qs = spreadSimilar(shuffle(pool, rand)).map((q) => {
+    if (!kanji || !q.bk || q.pick) return { kind: 'choice', prompt: q.q, options: q.options, answer: q.answer, src: q };
+    // まちがいの 2つは 同じ ページで 字数が 同じ ことば（なければ 字数だけ そろえる）
+    const like = (o) => o.w !== q.w && o.w.length === q.w.length;
+    const others = [...new Set(shuffle(front.filter((o) => like(o) && o.page === q.page), rand).concat(shuffle(front.filter(like), rand)).map((o) => o.w))].slice(0, 2);
+    if (others.length < 2) return null;
+    const options = shuffle([q.w, ...others], rand);
+    return { kind: 'choice', prompt: `「${q.s.replace('＿', `（${q.r}）`)}」の（${q.r}）は どの 漢字？`, options, answer: options.indexOf(q.w), src: q };
+  }).filter(Boolean).map(({ src, ...q }) => ({ ...q, subject: x.subject, topic: x.topic, test: true, ...rangeTag(x, src) }));
+  return dropKanjiReads(p, qs).slice(0, n);
 }
 
 // きょうの extra の問題。日にちで perDay もんずつ ずらして、ぜんぶ出たら また はじめから（何周も）
@@ -496,7 +566,9 @@ const missKey = (q) => `${q.topic}|${q.prompt}|${q.big || ''}`;
 // デイリーで まちがえた 一問一答を ためる（同じ問題は 回数だけ ふやす）
 export function stockMisses(p, results) {
   if (!p.coach) return;
+  results = results.filter((r) => !r.wait);
   markBookSeen(p, results);
+  markRangeDone(p, results);
   const keys = new Set(activeExtras(p).map((x) => x.topic));
   const misses = Array.isArray(p.coach.misses) ? p.coach.misses : (p.coach.misses = []);
   results.filter((r) => !r.ok && r.q?.topic && keys.has(r.q.topic)).forEach(({ q }) => {
@@ -505,6 +577,62 @@ export function stockMisses(p, results) {
     else misses.push({ q: JSON.parse(JSON.stringify(q)), n: 1, at: today() });
   });
   if (misses.length > 200) misses.splice(0, misses.length - 200);
+}
+
+// ---- テスト範囲の 進み（どの入口で といても 入る）----------------------------
+// 長女 2026-11-15「入り口が あっちこっちに あって わかりにくい」→ テスト期間は どこで といても 同じ 範囲の 問題・同じ 進み
+// p.coach.rangeDone[範囲] = といた 問題、p.coach.rangeOk[範囲] = 1回でも ○の 問題
+function markRangeDone(p, results) {
+  const add = (field, list) => {
+    const by = {};
+    list.forEach(({ q }) => { if (q?.rk && q.rkey) (by[q.rk] ||= []).push(q.rkey); });
+    if (!Object.keys(by).length) return;
+    const m = p.coach[field] || (p.coach[field] = {});
+    Object.entries(by).forEach(([k, keys]) => { m[k] = [...new Set([...(m[k] || []), ...keys])]; });
+  };
+  add('rangeDone', results);
+  add('rangeOk', results.filter((r) => r.ok));
+}
+// どの入口からでも 範囲の 問題を といたら（runner.js が おわり・とちゅうで やめた ときに 呼ぶ）。何回 呼んでも 同じ
+export function markRangeProgress(p, results) {
+  if (!p?.coach) return;
+  const list = (results || []).filter((r) => !r.wait && r.q?.rk);
+  if (!list.length) return;
+  markBookSeen(p, list);
+  markRangeDone(p, list);
+  save();
+}
+
+// いま テスト期間の 範囲ごとの 進み。done: といた、ok: ○に なった、total: 範囲の 問題の 数
+export function rangeProgress(p) {
+  if (!p?.coach || p.grade === 'adult') return [];
+  return activeExtras(p).filter(isTestRange).map((x) => {
+    const pool = poolOf(p, x);
+    const k = poolKey(x);
+    const b = bookFor(p, x);
+    const done = new Set([...(p.coach.rangeDone?.[k] || []), ...(b ? p.coach.bookSeen?.[b.id] || [] : [])]);
+    const ok = new Set(p.coach.rangeOk?.[k] || []);
+    const keys = pool.map(rangeQKey);
+    return {
+      x, key: k, label: isKanjiRange(x) ? '漢字' : x.subject, total: keys.length,
+      done: keys.filter((q) => done.has(q)).length, ok: keys.filter((q) => ok.has(q)).length,
+      days: x.until ? daysUntil(x.until) : null,
+    };
+  }).filter((r) => r.total);
+}
+export const rangeProgressText = (r) => `${r.label}の 範囲 ${r.done} / ${r.total}`;
+// 「つづき」の 問題: まだ といていない → まちがえたまま → ぜんぶ ○なら ランダム
+export function rangeNext(p, x, n, seedText) {
+  const k = poolKey(x);
+  const b = bookFor(p, x);
+  const done = new Set([...(p.coach?.rangeDone?.[k] || []), ...(b ? p.coach?.bookSeen?.[b.id] || [] : [])]);
+  const ok = new Set(p.coach?.rangeOk?.[k] || []);
+  const pool = poolOf(p, x);
+  const rand = seededRandom(seedText);
+  const fresh = pool.filter((q) => !done.has(rangeQKey(q)));
+  const wrong = shuffle(pool.filter((q) => done.has(rangeQKey(q)) && !ok.has(rangeQKey(q))), rand);
+  const rest = shuffle(pool.filter((q) => ok.has(rangeQKey(q))), rand);
+  return dropKanjiReads(p, spreadSimilar([...fresh, ...wrong, ...rest].slice(0, n)).map((q) => ({ ...rangeQ(x, q), test: true })));
 }
 
 // 見直しワークに出す問題（まだ テスト前の 範囲だけ。たくさん まちがえた順）

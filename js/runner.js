@@ -5,6 +5,8 @@ import { createInkPad } from './ink/pad.js';
 import { icon } from './icons.js';
 import { askAI, aiErrorText, aiLeft } from './ai.js';
 import { currentProfile, gradeLabel, updateProfile } from './store.js';
+import { stockWrong, stockSolved, stockRest, openCards } from './cards.js';
+import { markRangeProgress, rangeProgress } from './coach.js';
 
 const PRAISE = ['せいかい！', 'すごい！', 'やったね！', 'ばっちり！'];
 export const KYOKASHO = '"UD Digi Kyokasho N-R", "UD デジタル 教科書体 N-R", YuKyokasho, "Klee One", "Hiragino Mincho ProN", "Noto Serif CJK JP", "Noto Serif JP", "Yu Mincho", "MS Mincho", serif';
@@ -30,11 +32,19 @@ export function runQuestions(title, questions, onFinish, opts = {}) {
 
   function cleanup() { pads.forEach((p) => p.destroy()); pads = []; }
 
+  const stashRest = () => stockRest(questions.filter((x) => !results.some((r) => r.q === x)));
+
   function close() {
     cleanup();
     clearInterval(clockId);
+    if (!finished) stashRest();   // 解ききれなかった問題を のこす
     // とちゅうで とじても、できた分は きろくに入れる
     if (!finished && results.length && opts.onAbort) opts.onAbort(score, results.length, results);
+    // テスト範囲の 問題は どの入口でも 進みに 入れる（採点まちは おわってから）
+    if (!finished && results.some((r) => r.q?.rk)) {
+      const p = currentProfile();
+      Promise.allSettled(results.map((r) => r.job).filter(Boolean)).then(() => markRangeProgress(p, results));
+    }
     layer.classList.remove('over');
     layer.hidden = true;
     layer.replaceChildren();
@@ -56,6 +66,7 @@ export function runQuestions(title, questions, onFinish, opts = {}) {
 
     function judge(ok, answerText) {
       react(ok);
+      (ok ? stockSolved : stockWrong)(q);   // まちがいは すぐ のこす（途中で とじても 消えない）
       results.push({ q, ok });
       if (ok) score += 1;
       if (explain) explain.hidden = false;
@@ -63,6 +74,7 @@ export function runQuestions(title, questions, onFinish, opts = {}) {
       feedback.textContent = ok
         ? `ピヨ先生「${PRAISE[index % PRAISE.length]}」`
         : `ピヨ先生「おしい！こたえは ${answerText} だよ」`;
+      if (typeof q.explain === 'string') feedback.append(' ' + q.explain);
       next.hidden = false;
       next.scrollIntoView?.({ block: 'nearest' });
     }
@@ -85,8 +97,10 @@ export function runQuestions(title, questions, onFinish, opts = {}) {
           react(ok);
           mine = { q, ok };
           results.push(mine);
+          (ok ? stockSolved : stockWrong)(q);
         } else {
-          mine.ok = ok;   // 「ほんとは 書けてたよ」で なおしたとき
+          mine.ok = ok;
+          (ok ? stockSolved : stockWrong)(q);   // 「ほんとは 書けてたよ」で なおしたとき
         }
         score = results.filter((r) => r.ok).length;
         feedback.className = `feedback ${ok ? 'ok' : 'ng'}`;
@@ -126,11 +140,16 @@ export function runQuestions(title, questions, onFinish, opts = {}) {
         h('span', { class: 'chip' }, q.subject),
         endAt ? clock : dots,
         h('span', { class: 'progress' }, `${index + 1} / ${questions.length}`),
+        h('button', { class: 'close print-now', 'aria-label': 'ここまでを 印刷', title: 'ここまでで 印刷', onclick: () => { stashRest(); const pr = currentProfile(); if (pr) openCards(pr); } }, icon('printer')),
         h('button', { class: 'close', 'aria-label': 'とじる', onclick: close }, '×'),
       ),
       h('div', { class: `q-box${q.test ? ' has-stamp' : ''}` },
         q.test ? h('span', { class: 'test-stamp', 'aria-label': 'テストに出るよ' }, 'テストに', h('br'), '出るよ') : null,
         h('p', { class: 'prompt' }, q.prompt),
+        q.imageSrc ? h('div', { class: 'q-symbol-frame' },
+          h('img', { class: 'q-symbol-image', src: q.imageSrc, alt: '問題のシンボルマーク画像' }),
+          /(?:-example|no-camera|tsunami-hill|tsunami-building|tsunami-warning|single-file|visualized-meaning)\.svg$/.test(q.imageSrc)
+            ? h('small', { class: 'q-symbol-note' }, '学習用イメージ図') : null) : null,
         q.big ? h('p', { class: `big ${kind === 'write' ? 'reading' : ''}` }, q.big, isEnglish(q.big) ? sayButton(q.big) : null) : null,
         q.context ? contextLine(q.context, q.big) : null,
         hintArea(q, () => !next.hidden),
@@ -177,11 +196,17 @@ export function runQuestions(title, questions, onFinish, opts = {}) {
     finished = true;
     cleanup();
     clearInterval(clockId);
+    if (results.length < questions.length) stashRest();
     // 時間で おわった とき、やっていない問題は かぞえない
     if (results.length < questions.length) questions = questions.slice(0, results.length);
     setTimeout(() => { const b = layer.querySelector('.q-box'); if (b) burst(b, 14); }, 250);
     const perfect = score === questions.length;
+    const p0 = currentProfile();
+    const touched = new Set(results.map((r) => r.q?.rk).filter(Boolean));
+    const before = new Map(rangeProgress(p0).map((r) => [r.key, r.done]));
     const extra = onFinish(score, questions.length, results);
+    markRangeProgress(p0, results);
+    const prog = touched.size ? rangeResult(rangeProgress(p0).filter((r) => touched.has(r.key)), before) : null;
     // opts.again は 関数でもOK（けっかを見てから「もう1回」を出すか きめる）
     const again = typeof opts.again === 'function' ? opts.again(results) : opts.again;
     layer.replaceChildren(h('div', { class: 'runner-card result' },
@@ -189,6 +214,7 @@ export function runQuestions(title, questions, onFinish, opts = {}) {
         h('p', { class: 'big' }, perfect ? 'ぜんもんせいかい！' : `${score} / ${questions.length} もん せいかい`),
         h('p', { class: 'prompt' }, perfect ? 'ピヨ先生「かんぺき！あしたもいっしょにがんばろう」' : 'ピヨ先生「まちがえたところは、またやってみようね」'),
         extra ? h('p', { class: 'reward' }, extra) : null,
+        prog,
       ),
       again
         ? h('div', { class: 'result-btns' },
@@ -508,6 +534,18 @@ function englishVoice() {
     || vs.find((v) => /^en-US/i.test(v.lang)) || vs.find((v) => /^en/i.test(v.lang)) || null;
   return enVoice;
 }
+// けっか画面の「テスト範囲 ○ / ○」バー（きょう ふえた 分も）
+function rangeResult(list, before) {
+  if (!list.length) return null;
+  return h('div', { class: 'range-result' }, list.map((r) => {
+    const up = Math.max(0, r.done - (before.get(r.key) ?? r.done));
+    const pc = r.total ? Math.round((r.done / r.total) * 100) : 0;
+    return h('div', { class: 'rr-row' },
+      h('span', { class: 'rr-top' }, h('b', {}, `${r.label}の テスト範囲`), h('span', {}, `${r.done} / ${r.total}`, up ? h('em', {}, ` +${up}`) : null)),
+      h('span', { class: 'rbar' }, h('i', { style: `width:${pc}%` })));
+  }));
+}
+
 export function sayEnglish(text, slow = false) {
   try {
     speechSynthesis.cancel();
